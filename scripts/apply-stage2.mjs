@@ -6,9 +6,26 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(__dirname, "..");
 const bundlePath = path.join(root, "public/assets/index.js");
 const stagePath = path.join(__dirname, "cf-stage2-save.js");
+const restPath = path.join(__dirname, "cf-rest-modes.js");
+const extrasPath = path.join(__dirname, "cf-extras.js");
 
 let s = fs.readFileSync(bundlePath, "utf8");
-const stage = fs.readFileSync(stagePath, "utf8").replace(/^\/\*[\s\S]*?\*\/\n/, "");
+let stage2 = fs.readFileSync(stagePath, "utf8").replace(/^\/\*[\s\S]*?\*\/\n/, "");
+let rest = fs.readFileSync(restPath, "utf8").replace(/^\/\*[\s\S]*?\*\/\n/, "");
+let extras = fs.readFileSync(extrasPath, "utf8").replace(/^\/\*[\s\S]*?\*\/\n/, "");
+// Rest + extras must load before wE() starts the frame loop.
+const weIdx = stage2.indexOf("function wE()");
+if (weIdx < 0) {
+  console.error("function wE() missing from stage2");
+  process.exit(1);
+}
+const stage =
+  stage2.slice(0, weIdx) +
+  rest.trim() +
+  "\n" +
+  extras.trim() +
+  "\n" +
+  stage2.slice(weIdx);
 
 const replacements = [
   [

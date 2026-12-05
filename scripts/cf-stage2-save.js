@@ -148,6 +148,8 @@ function CF_save() {
   CF_syncHUD();
 }
 function CF_resetSave() {
+  if (CF_progress.fireLit && typeof CF_journalEnd === "function")
+    CF_journalEnd("reset");
   try {
     localStorage.removeItem(CF_SAVE_KEY);
   } catch (e) {}
@@ -204,33 +206,13 @@ function CF_syncTimeButtons() {
   });
 }
 function CF_syncHUD() {
-  let e = document.getElementById("cf-progress");
-  if (e) {
-    if (CF_progress.fireLit) {
-      let b = CF_BUILDS[CF_progress.fireBuild] || CF_BUILDS.teepee;
-      let fuel =
-        CF_fire && CF_fire.fuel != null ? Math.round(CF_fire.fuel * 100) : 100;
-      e.textContent =
-        b.label +
-        " lit · " +
-        (CF_progress.woodQty || 4) +
-        " logs · fuel " +
-        fuel +
-        "%";
-    } else if (CF_progress.fireReady)
-      e.textContent = "Wood stacked · choose a fire build";
-    else if (CF_progress.stacks > 0)
-      e.textContent =
-        "Stacked " + CF_progress.stacks + " · cuts " + CF_progress.cuts;
-    else if (CF_progress.cuts > 0)
-      e.textContent = "Cuts " + CF_progress.cuts;
-    else e.textContent = "Split wood to begin";
-  }
+  // Top status label removed — exploration HUD stays minimal.
   CF_syncTimeButtons();
   CF_setFireCta(!!(CF_progress.fireReady && !CF_progress.fireLit));
   let fuelEl = document.getElementById("cf-fuel-bar");
   if (fuelEl && CF_fire && CF_fire.lit)
     fuelEl.style.width = Math.max(0, Math.min(100, CF_fire.fuel * 100)) + "%";
+  if (typeof CF_setRestCta === "function") CF_setRestCta();
 }
 function CF_tap(el, fn) {
   if (!el) return;
@@ -306,6 +288,7 @@ function CF_bindUI() {
       e.preventDefault();
       e.stopPropagation();
       setBlow(1);
+      if (typeof CF_haptic === "function") CF_haptic([8, 40, 10, 40, 14]);
     });
     ["pointerup", "pointercancel", "pointerleave"].forEach((ev) =>
       blow.addEventListener(ev, (e) => {
@@ -317,28 +300,43 @@ function CF_bindUI() {
   }
   CF_syncTimeButtons();
   CF_syncWoodLabel();
+  if (typeof CF_bindRestUI === "function") CF_bindRestUI();
 }
 function CF_state() {
   let e =
     CF_progress.timeMode ||
     new URLSearchParams(location.search).get("time");
+  let force =
+    typeof CF_rest !== "undefined" && CF_rest.nightForce
+      ? CF_rest.nightForce
+      : 0;
+  let base;
   if (e === "night")
-    return { day: 0, night: 1, twilight: 0, needsHeadlamp: !0 };
-  if (e === "dusk")
-    return { day: 0.35, night: 0.65, twilight: 0.9, needsHeadlamp: !0 };
-  if (e === "day")
-    return { day: 1, night: 0, twilight: 0, needsHeadlamp: !1 };
-  let t = new Date(),
-    n = t.getHours() + t.getMinutes() / 60 + t.getSeconds() / 3600,
-    r = CF_dayAmount(n),
-    i = 0;
-  return (
+    base = { day: 0, night: 1, twilight: 0, needsHeadlamp: !0 };
+  else if (e === "dusk")
+    base = { day: 0.35, night: 0.65, twilight: 0.9, needsHeadlamp: !0 };
+  else if (e === "day")
+    base = { day: 1, night: 0, twilight: 0, needsHeadlamp: !1 };
+  else if (typeof CF_stateFromHour === "function" && CF_clock && CF_clock.hour != null)
+    base = CF_stateFromHour(CF_clock.hour);
+  else {
+    let t = new Date(),
+      n = t.getHours() + t.getMinutes() / 60 + t.getSeconds() / 3600,
+      r = CF_dayAmount(n),
+      i = 0;
     n >= 5 && n < 7
       ? (i = 1 - Math.abs(n - 6) / 1)
       : n >= 17.5 && n < 20 && (i = 1 - Math.abs(n - 18.75) / 1.25),
-    (i = Math.max(0, Math.min(1, i))),
-    { day: r, night: 1 - r, twilight: i, needsHeadlamp: 1 - r > 0.35 }
-  );
+      (i = Math.max(0, Math.min(1, i)));
+    base = { day: r, night: 1 - r, twilight: i, needsHeadlamp: 1 - r > 0.35 };
+  }
+  if (force > 0.01) {
+    base.day *= 1 - force;
+    base.night = Math.max(base.night, force);
+    base.twilight = Math.max(base.twilight, force * 0.4);
+    base.needsHeadlamp = base.needsHeadlamp || force > 0.45;
+  }
+  return base;
 }
 function CF_mix(e, t, n) {
   return {
@@ -350,6 +348,7 @@ function CF_mix(e, t, n) {
 function CF_onSplit() {
   if (CF_restoring) return;
   CF_progress.cuts++;
+  if (typeof CF_haptic === "function") CF_haptic([12, 30, 18]);
   CF_save();
 }
 function CF_onStackComplete(e) {
@@ -376,8 +375,6 @@ function CF_showFirePrompt() {
   if (CF_progress.fireLit) return;
   CF_progress.fireReady = !0;
   CF_setFireCta(!0);
-  let e = document.getElementById("cf-progress");
-  e && (e.textContent = "Wood stacked · choose a fire build");
   let t = document.getElementById("hint-overlay");
   if (t && !t.classList.contains("fade-out")) {
     let n = t.querySelector(".hint-action");
@@ -725,13 +722,32 @@ function CF_stopSfx() {
 function CF_updateSfx(intensity, profile, windMag) {
   if (!CF_sfx) return;
   let t = CF_sfx.ctx.currentTime;
+  let mode = CF_sfx.restMode;
   let vol = Math.max(0, Math.min(0.55, intensity * 0.45 + windMag * 0.05));
+  let crackle = 0.08 * profile.crackle * (0.6 + intensity);
+  let roar = 0.015 * profile.roar * (0.5 + intensity * 1.2);
+  let filt = 1400 + profile.crackle * 700 + windMag * 400 + intensity * 300;
+  if (mode === "sit") {
+    vol = Math.min(0.42, intensity * 0.38 + windMag * 0.08);
+    crackle *= 1.15;
+    roar *= 0.45;
+    filt = 1100 + windMag * 250;
+  } else if (mode === "sleep") {
+    vol = Math.min(0.28, intensity * 0.22 + windMag * 0.06);
+    crackle *= 0.7;
+    roar *= 0.2;
+    filt = 700 + windMag * 120;
+  } else if (mode === "stargaze") {
+    vol = Math.min(0.22, intensity * 0.12 + windMag * 0.1);
+    crackle *= 0.35;
+    roar *= 0.12;
+    filt = 900 + windMag * 180;
+  }
   CF_sfx.master.gain.cancelScheduledValues(t);
   CF_sfx.master.gain.linearRampToValueAtTime(vol, t + 0.08);
-  CF_sfx.crackleGain.gain.value = 0.08 * profile.crackle * (0.6 + intensity);
-  CF_sfx.roarGain.gain.value = 0.015 * profile.roar * (0.5 + intensity * 1.2);
-  CF_sfx.filter.frequency.value =
-    1400 + profile.crackle * 700 + windMag * 400 + intensity * 300;
+  CF_sfx.crackleGain.gain.value = crackle;
+  CF_sfx.roarGain.gain.value = roar;
+  CF_sfx.filter.frequency.value = filt;
 }
 function CF_lightFire(buildId) {
   buildId = buildId || CF_progress.fireBuild || "teepee";
@@ -763,21 +779,31 @@ function CF_lightFire(buildId) {
       eE.azimuth += (2.2 - eE.azimuth) * 0.35;
     }
   } catch (e) {}
+  if (typeof CF_ensureBag === "function") CF_ensureBag();
+  if (typeof CF_setRestCta === "function") CF_setRestCta();
+  if (typeof CF_journalStart === "function") CF_journalStart(buildId);
 }
 function CF_updateWind(dt) {
   let t = performance.now() / 1000;
-  CF_wind.ambient = 0.25 + 0.2 * Math.sin(t * 0.17) + 0.1 * Math.sin(t * 0.41);
-  if (Math.random() < 0.01) CF_wind.gust = 0.6 + Math.random() * 0.8;
+  let wxA = CF_wind.wxAmbient != null ? CF_wind.wxAmbient : 0.25;
+  CF_wind.ambient =
+    wxA * 0.75 +
+    0.12 * Math.sin(t * 0.17) +
+    0.08 * Math.sin(t * 0.41);
+  if (Math.random() < 0.008 + (CF_wind.wxAmbient || 0) * 0.01)
+    CF_wind.gust = 0.5 + Math.random() * (0.5 + (CF_wind.wxAmbient || 0));
   CF_wind.gust *= Math.pow(0.2, dt);
   CF_wind.blow *= Math.pow(0.05, dt);
   if (CF_progress.windBlow > 0.5) CF_wind.blow = 1;
   CF_wind.dir += (Math.sin(t * 0.11) * 0.5 - CF_wind.dir) * 0.02;
   let mag = CF_wind.ambient + CF_wind.gust + CF_wind.blow * 1.2;
-  CF_wind.x = Math.cos(CF_wind.dir) * mag;
-  CF_wind.z = Math.sin(CF_wind.dir) * mag;
+  CF_wind.x =
+    Math.cos(CF_wind.dir) * mag + (CF_wind.wxX || 0);
+  CF_wind.z =
+    Math.sin(CF_wind.dir) * mag + (CF_wind.wxZ || 0);
   let el = document.getElementById("cf-wind-meter");
   if (el) el.style.width = Math.min(100, mag * 45) + "%";
-  return mag;
+  return Math.sqrt(CF_wind.x * CF_wind.x + CF_wind.z * CF_wind.z);
 }
 function CF_updateFire(dt) {
   let fire = CF_fire;
@@ -788,12 +814,22 @@ function CF_updateFire(dt) {
   let windEffect = windMag * profile.windCatch;
 
   // Fuel burn: oxygen + wind fans burn; low wood dies out
+  let wxMul =
+    typeof CF_weatherFireMul === "function" ? CF_weatherFireMul() : 1;
   let burn =
     profile.burn *
     (0.55 + profile.oxygen * 0.35) *
     (0.85 + windEffect * 0.25) *
+    wxMul *
     dt *
     0.035;
+  // Rain / snow wet the fuel faster and damp intensity
+  if (typeof CF_rest !== "undefined" && CF_rest.wx) {
+    fire.fuel = Math.max(
+      0,
+      fire.fuel - CF_rest.wx.rain * dt * 0.04 - CF_rest.wx.snow * dt * 0.015
+    );
+  }
   fire.fuel = Math.max(0, fire.fuel - burn);
   if (fire.fuel <= 0.02) {
     fire.intensity *= 0.96;
@@ -804,6 +840,13 @@ function CF_updateFire(dt) {
       fire.root.visible = !1;
       CF_progress.fireLit = !1;
       CF_stopSfx();
+      let how =
+        typeof CF_rest !== "undefined" && CF_rest.wx && CF_rest.wx.rain > 0.35
+          ? "rain_killed"
+          : "burned_out";
+      if (typeof CF_journalEnd === "function") CF_journalEnd(how);
+      if (typeof CF_exitRest === "function")
+        CF_exitRest({ stand: !0, keepStars: !1 });
       CF_save();
       return;
     }
@@ -812,7 +855,11 @@ function CF_updateFire(dt) {
   let fuelMul = Math.pow(Math.max(0.05, fire.fuel), 0.7);
   let oxy = profile.oxygen * (0.75 + windEffect * 0.2);
   let want =
-    fuelMul * oxy * fire.woodScale * (0.75 + 0.25 * Math.sin(fire.age * 2));
+    fuelMul *
+    oxy *
+    fire.woodScale *
+    wxMul *
+    (0.75 + 0.25 * Math.sin(fire.age * 2));
   fire.intensity += (want - fire.intensity) * Math.min(1, dt * 2.5);
 
   let flicker =
@@ -967,8 +1014,16 @@ function CF_tick() {
     y = (v * Math.PI) / 180;
   QT.background = new Gn(s.r, s.g, s.b);
   QT.fog &&
-    (QT.fog.color.setRGB(s.r, s.g, s.b),
-    QT.fog.isFogExp2 && (QT.fog.density = 0.018 + n * 0.03));
+    (QT.fog.color.setRGB(
+      Math.min(1, s.r + (typeof CF_rest !== "undefined" && CF_rest.wx ? CF_rest.wx.wet * 0.04 : 0)),
+      Math.min(1, s.g + (typeof CF_rest !== "undefined" && CF_rest.wx ? CF_rest.wx.wet * 0.03 : 0)),
+      Math.min(1, s.b + (typeof CF_rest !== "undefined" && CF_rest.wx ? CF_rest.wx.fog * 0.05 : 0))
+    ),
+    QT.fog.isFogExp2 &&
+      (QT.fog.density =
+        typeof CF_weatherFogDensity === "function"
+          ? CF_weatherFogDensity(n)
+          : 0.018 + n * 0.03));
   tE.color.setRGB(d.r, d.g, d.b);
   tE.intensity = 0.15 + t * 3.85 + r * 0.55;
   tE.position.set(
@@ -980,15 +1035,27 @@ function CF_tick() {
   CF_amb &&
     (CF_amb.color.setRGB(h.r, h.g, h.b),
     (CF_amb.intensity = 0.25 + t * 1.75));
-  // Warm exposure bump when fire is strong at night
+  // Warm exposure bump when fire is strong at night / resting
+  let warmth =
+    typeof CF_restWarmthFactor === "function" ? CF_restWarmthFactor() : 0;
   let fireGlow =
-    CF_fire && CF_fire.lit ? CF_fire.intensity * 0.2 * (1 - t) : 0;
+    CF_fire && CF_fire.lit
+      ? CF_fire.intensity * (0.2 + warmth * 0.35) * (1 - t * 0.7)
+      : 0;
   ZT.toneMappingExposure = 0.75 + t * 0.35 + fireGlow;
+  if (CF_fire && CF_fire.lit && warmth > 0.05) {
+    CF_fire.fill.intensity =
+      CF_fire.main.intensity * (0.35 + warmth * 0.55);
+  }
   let b = e.needsHeadlamp ? Math.min(1, n * 1.35) * 3.4 : 0,
     x = e.needsHeadlamp ? n * 0.55 : 0;
   if (CF_fire && CF_fire.lit && CF_fire.intensity > 0.3) {
-    b *= 0.55;
-    x *= 0.55;
+    b *= 0.55 - warmth * 0.35;
+    x *= 0.55 - warmth * 0.3;
+  }
+  if (typeof CF_rest !== "undefined" && CF_rest.mode === "stargaze") {
+    b *= 0.15;
+    x *= 0.15;
   }
   CF_head.spot.intensity += (b - CF_head.spot.intensity) * 0.1;
   CF_head.fill.intensity += (x - CF_head.fill.intensity) * 0.1;
@@ -1014,8 +1081,22 @@ function wE() {
   kd();
   iE.update(n);
   _E.update();
+  if (typeof CF_updateClock === "function") CF_updateClock(n);
   CF_tick();
   CF_updateFire(n);
+  if (typeof CF_updateRest === "function") CF_updateRest(n);
+  // haptic pulse when blow fans a living flame
+  if (
+    CF_progress.windBlow > 0.5 &&
+    CF_fire &&
+    CF_fire.lit &&
+    CF_fire.intensity > 0.2
+  ) {
+    if (!CF_fire._blowBuzz || performance.now() - CF_fire._blowBuzz > 420) {
+      CF_fire._blowBuzz = performance.now();
+      if (typeof CF_haptic === "function") CF_haptic(6);
+    }
+  }
   oE.render();
 }
 wE();

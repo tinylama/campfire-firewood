@@ -9,7 +9,8 @@ Faithful recreation of [screen.toys/firewood](https://screen.toys/firewood/) for
 - Clock-driven day → dusk → night (or Light menu / `?time=day|dusk|night`)
 - Camera headlamp at night
 - **Stage 2:** after wood is stacked, **Light campfire** opens a build picker (teepee / log cabin / star / Swedish torch) with wood quantity, ambient + blow wind, per-build audio, and physics VFX
-- Progress persists in `localStorage` (cuts, stacks, fire build, wood qty, time preference); **Reset** clears it
+- Sit / sleep / stargaze zones with live weather, autonomous dusk→night sky, haptics, offline cache, and a **Fire journal**
+- Progress persists in `localStorage` (cuts, stacks, fire build, wood qty, time preference, journal); **Reset** clears session progress
 
 ## Develop
 

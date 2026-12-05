@@ -33,24 +33,38 @@
       </div>
     </div>
     <div id="hint-overlay" class="hint-overlay" style="display: none">
-      <div class="hint-inner">
-        <div class="hint-line">&#8592; Drag to rotate &#8594;</div>
-        <span class="hint-separator">&#10022;</span>
-        <div class="hint-line hint-action">Click to split</div>
+      <div class="hint-card">
+        <div class="hint-title">Firewood</div>
+        <div class="hint-action">Tap to split</div>
       </div>
     </div>
 
     <div id="cf-ui" class="cf-ui">
       <div id="cf-hud" class="cf-hud" aria-live="polite">
-        <div id="cf-progress" class="cf-chip cf-progress">Split wood to begin</div>
-        <div class="cf-chip cf-controls" role="group" aria-label="Scene controls">
-          <button type="button" class="cf-time-btn" data-time="auto" aria-pressed="true">Auto</button>
-          <button type="button" class="cf-time-btn" data-time="day" aria-pressed="false">Day</button>
-          <button type="button" class="cf-time-btn" data-time="dusk" aria-pressed="false">Dusk</button>
-          <button type="button" class="cf-time-btn" data-time="night" aria-pressed="false">Night</button>
-          <button type="button" id="cf-reset" class="cf-reset">Reset</button>
+        <div id="cf-menu" class="cf-menu">
+          <button
+            type="button"
+            id="cf-menu-toggle"
+            class="cf-menu-toggle"
+            aria-label="Menu"
+            aria-expanded="false"
+          >
+            <span class="cf-menu-glyph" aria-hidden="true"></span>
+          </button>
+          <div class="cf-menu-panel" role="group" aria-label="Scene controls">
+            <button type="button" class="cf-time-btn" data-time="auto" aria-pressed="true">Auto</button>
+            <button type="button" class="cf-time-btn" data-time="day" aria-pressed="false">Day</button>
+            <button type="button" class="cf-time-btn" data-time="dusk" aria-pressed="false">Dusk</button>
+            <button type="button" class="cf-time-btn" data-time="night" aria-pressed="false">Night</button>
+            <button type="button" id="cf-journal-open" class="cf-journal-open">Journal</button>
+            <button type="button" id="cf-reset" class="cf-reset">Reset</button>
+          </div>
         </div>
+        <div id="cf-sky-chip" class="cf-sky-chip" aria-live="polite"></div>
+        <div id="cf-wx-chip" class="cf-wx-chip" aria-live="polite"></div>
+        <div id="cf-offline-chip" class="cf-offline-chip" aria-live="polite"></div>
       </div>
+
       <button
         type="button"
         id="fire-action"
@@ -61,6 +75,38 @@
         <span class="fire-action-star" aria-hidden="true">&#10022;</span>
         Light campfire
       </button>
+
+      <div id="cf-rest-bar" class="cf-rest-bar" aria-hidden="true">
+        <button type="button" id="cf-sit" class="cf-rest-btn">Sit by the fire</button>
+        <button type="button" id="cf-sleep" class="cf-rest-btn is-hidden">Sleep</button>
+        <button type="button" id="cf-stargaze" class="cf-rest-btn is-hidden">Stargaze</button>
+        <button type="button" id="cf-stand" class="cf-rest-btn is-hidden">Stand up</button>
+      </div>
+
+      <button
+        type="button"
+        id="cf-wake-overlay"
+        class="cf-wake-overlay"
+        aria-hidden="true"
+      >
+        Tap to wake
+      </button>
+
+      <div
+        id="cf-journal"
+        class="cf-journal"
+        aria-hidden="true"
+        role="dialog"
+        aria-label="Fire journal"
+      >
+        <div class="cf-journal-head">
+          <div class="cf-journal-title">Fire journal</div>
+          <button type="button" id="cf-journal-close" class="cf-journal-close" aria-label="Close">
+            Close
+          </button>
+        </div>
+        <div id="cf-journal-list" class="cf-journal-list"></div>
+      </div>
 
       <div
         id="fire-panel"

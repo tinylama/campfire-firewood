@@ -7,6 +7,7 @@ rm -rf "$OUT"
 mkdir -p "$OUT"
 cp "$ROOT/index.html" "$OUT/index.html"
 cp -a "$ROOT/public/assets" "$ROOT/public/basis" "$OUT/"
+cp "$ROOT/public/sw.js" "$OUT/sw.js"
 # Absolute /assets/ paths break under /campfire-firewood/; use relative.
 sed -i \
   -e 's|href="/assets/|href="./assets/|g' \
