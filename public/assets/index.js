@@ -8031,18 +8031,19 @@ function CF_ensureStream() {
     g.add(stone);
   }
   // Place stream well away from the fire clearing — not beside it.
-  // Fire sits at ~255° / 72*ld; stream at a large angular offset + farther radius.
+  // Fire sits at ~255° / 72*ld; stream opposite-ish and farther out.
   let fireAng = (255 * Math.PI) / 180;
-  let ang = fireAng + 2.15; // ~123° away from fire azimuth
-  let dist = 72 * ld * 1.05; // beyond the fire ring, not inside it
+  let fireDist = 72 * ld;
+  let ang = fireAng + Math.PI * 0.92; // nearly opposite the fire azimuth
+  let dist = fireDist * 1.65; // clearly outside the fire ring
   let sx = Math.cos(ang) * dist;
   let sz = Math.sin(ang) * dist;
-  // Enforce minimum separation from fire so they never read as neighbors
+  // Enforce minimum separation so fire and stream never read as neighbors
   let fp = CF_firePos();
   let dx = sx - fp.x,
     dz = sz - fp.z;
   let sep = Math.sqrt(dx * dx + dz * dz);
-  let minSep = 72 * ld * 0.85;
+  let minSep = fireDist * 1.35;
   if (sep < minSep && sep > 1e-4) {
     let scale = minSep / sep;
     sx = fp.x + dx * scale;
@@ -8192,6 +8193,7 @@ function wE() {
   oE.render();
 }
 wE();
+
 
 
 
