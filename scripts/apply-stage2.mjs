@@ -1,0 +1,55 @@
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const root = path.join(__dirname, "..");
+const bundlePath = path.join(root, "public/assets/index.js");
+const stagePath = path.join(__dirname, "cf-stage2-save.js");
+
+let s = fs.readFileSync(bundlePath, "utf8");
+const stage = fs.readFileSync(stagePath, "utf8").replace(/^\/\*[\s\S]*?\*\/\n/, "");
+
+const replacements = [
+  [
+    "this.state=yT.SETTLING,this.lastSplitTime=performance.now()}",
+    "this.state=yT.SETTLING,this.lastSplitTime=performance.now(),CF_onSplit()}",
+  ],
+  [
+    "case yT.STACKING:this.pile.update(),this.pile.isAnimating||this.spawnLog();break}",
+    "case yT.STACKING:this.pile.update(),this.pile.isAnimating||(CF_onStackComplete(this),this.spawnLog());break}",
+  ],
+  [
+    "xE.materials=t,bE(t),xE.spawnLog(),vE.audio=yE,yE.playBg();",
+    "xE.materials=t,bE(t),vE.audio=yE,yE.playBg(),CF_boot(xE,vE,t,yE);",
+  ],
+];
+
+for (const [a, b] of replacements) {
+  if (!s.includes(a)) {
+    if (s.includes(b)) {
+      console.log("already patched:", a.slice(0, 48));
+      continue;
+    }
+    console.error("MISSING ANCHOR:", a);
+    process.exit(1);
+  }
+  s = s.replace(a, b);
+}
+
+const start = s.indexOf("function CF_smooth");
+const end = s.indexOf("function wE()");
+if (start < 0 || end < 0) {
+  console.error("CF markers missing", start, end);
+  process.exit(1);
+}
+// Drop old CF block through trailing wE(); inclusive of previous wE
+const weEnd = s.indexOf("wE();", end);
+if (weEnd < 0) {
+  console.error("wE(); terminator missing");
+  process.exit(1);
+}
+s = s.slice(0, start) + stage.trim() + "\n" + s.slice(weEnd + "wE();".length);
+
+fs.writeFileSync(bundlePath, s);
+console.log("Applied stage-2 + save to", bundlePath);
