@@ -97,3 +97,6 @@
 .cf-blow-pulse{animation:cfBlowPulse 1.1s ease-in-out infinite;border-color:#e8d5b0aa!important;background:#e8d5b033!important}
 @keyframes cfBlowPulse{0%,100%{transform:scale(1);box-shadow:0 0 0 0 #e8d5b000}50%{transform:scale(1.03);box-shadow:0 0 0 6px #e8d5b022}}
 .cf-light-diff{font-size:.75rem;opacity:.8;margin:-2px 0 10px;letter-spacing:.03em;line-height:1.3}
+.cf-moment-chip{pointer-events:none;opacity:0;visibility:hidden;margin-top:8px;color:#e8d5b0;text-shadow:0 1px 8px #000a;background:#1a221899;border:1px solid #e8d5b033;border-radius:12px;padding:8px 12px;font-family:Georgia,serif;font-size:.78rem;letter-spacing:.05em;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);transition:opacity .45s ease,visibility .45s}
+.cf-moment-chip.is-visible{opacity:1;visibility:visible}
+.cf-moment-locked{opacity:.45}

@@ -57,6 +57,7 @@
             <button type="button" class="cf-time-btn" data-time="dusk" aria-pressed="false">Dusk</button>
             <button type="button" class="cf-time-btn" data-time="night" aria-pressed="false">Night</button>
             <button type="button" id="cf-journal-open" class="cf-journal-open">Journal</button>
+            <button type="button" id="cf-moments-open" class="cf-journal-open">Moments</button>
             <button type="button" id="cf-reset" class="cf-reset">Reset</button>
           </div>
         </div>
@@ -64,6 +65,7 @@
         <div id="cf-wx-chip" class="cf-wx-chip" aria-live="polite"></div>
         <div id="cf-offline-chip" class="cf-offline-chip" aria-live="polite"></div>
         <div id="cf-light-chip" class="cf-light-chip" aria-live="polite"></div>
+        <div id="cf-moment-chip" class="cf-moment-chip" aria-live="polite"></div>
       </div>
 
       <button
@@ -92,6 +94,22 @@
       >
         Tap to wake
       </button>
+
+      <div
+        id="cf-moments"
+        class="cf-journal"
+        aria-hidden="true"
+        role="dialog"
+        aria-label="Quiet moments"
+      >
+        <div class="cf-journal-head">
+          <div class="cf-journal-title">Quiet moments</div>
+          <button type="button" id="cf-moments-close" class="cf-journal-close" aria-label="Close">
+            Close
+          </button>
+        </div>
+        <div id="cf-moments-list" class="cf-journal-list"></div>
+      </div>
 
       <div
         id="cf-journal"
