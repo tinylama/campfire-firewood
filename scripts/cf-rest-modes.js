@@ -20,6 +20,7 @@ var CF_rest = {
   nightForceWant: 0,
   sitClear: 1,
   approachAz: null,
+  cachedSitPose: null,
 };
 
 var CF_STAR_CATALOG = [
@@ -595,21 +596,18 @@ function CF_restoreCam(s) {
   eE.azimuthVelocity = 0;
 }
 
-/** Log footprints in fire-local XZ (from CF_layoutLogs). */
+/** Log footprints in fire-local XZ (from CF_placeFoot only — skip stacked cabin courses). */
 function CF_logFoots() {
   let foots = [];
   if (CF_fire && CF_fire.logs) {
     for (let m of CF_fire.logs) {
       if (m.userData && m.userData.cfFoot) foots.push(m.userData.cfFoot);
-      else if (m.position)
-        foots.push({
-          x: m.position.x,
-          z: m.position.z,
-          r: 0.045,
-        });
     }
   }
   return foots;
+}
+function CF_invalidateSitPose() {
+  if (typeof CF_rest !== "undefined") CF_rest.cachedSitPose = null;
 }
 /** Distance from point to segment in XZ, minus radius. */
 function CF_segClearXZ(px, pz, ax, az, bx, bz, r) {
@@ -649,6 +647,17 @@ function CF_approachClearance(camX, camZ, fireX, fireZ, foots) {
  * Otherwise pick a clearer azimuth and/or sit farther back.
  */
 function CF_sitPose() {
+  // Cache — sampling is deterministic but too heavy to redo every frame while seated
+  if (CF_rest.cachedSitPose) {
+    let c = CF_rest.cachedSitPose;
+    return {
+      target: c.target.clone(),
+      radius: c.radius,
+      height: c.height,
+      azimuth: c.azimuth,
+      pitchAngle: c.pitchAngle,
+    };
+  }
   let fp = CF_firePos();
   let foots = CF_logFoots();
   let fireAng = (255 * Math.PI) / 180;
@@ -688,13 +697,21 @@ function CF_sitPose() {
   }
   CF_rest.sitClear = best.rawClear != null ? best.rawClear : 1;
   CF_rest.approachAz = best.az;
-  return {
+  let pose = {
     target: new z(fp.x, cd + 0.28, fp.z),
     radius: best.radius,
     height: cd + 0.42 + Math.max(0, best.radius - preferClose) * 0.15,
     azimuth: best.az,
     pitchAngle: best.radius > 0.9 ? -0.02 : -0.06,
   };
+  CF_rest.cachedSitPose = {
+    target: pose.target.clone(),
+    radius: pose.radius,
+    height: pose.height,
+    azimuth: pose.azimuth,
+    pitchAngle: pose.pitchAngle,
+  };
+  return pose;
 }
 
 function CF_sleepPose() {
@@ -1187,6 +1204,8 @@ function CF_goZone(zone) {
   CF_rest.zone = zone;
   CF_rest.zoneBlend = 0;
   CF_rest.transitioning = !0;
+  // Recompute sit approach when (re)entering fire so clearance matches current logs
+  if (zone === "fire") CF_invalidateSitPose();
   if (typeof CF_journalNoteZone === "function") CF_journalNoteZone(zone);
   CF_rest.mode =
     zone === "fire"

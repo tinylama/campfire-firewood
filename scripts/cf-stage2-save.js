@@ -425,7 +425,14 @@ function CF_onStackComplete(e) {
     CF_progress._stackGate = !1;
   }, 800);
 }
+function CF_fireActuallyLit() {
+  return !!(CF_fire && CF_fire.lit && CF_fire.root && CF_fire.root.visible);
+}
 function CF_showFirePrompt() {
+  // Stale save: progress says lit but no living fire → allow re-light CTA
+  if (CF_progress.fireLit && !CF_fireActuallyLit()) {
+    CF_progress.fireLit = !1;
+  }
   if (CF_progress.fireLit) return;
   CF_progress.fireReady = !0;
   CF_setFireCta(!0);
@@ -832,6 +839,7 @@ function CF_applyFuelFromWood(boost) {
 function CF_buildFire(buildId) {
   buildId = buildId || CF_progress.fireBuild || "teepee";
   let profile = CF_BUILDS[buildId] || CF_BUILDS.teepee;
+  if (typeof CF_invalidateSitPose === "function") CF_invalidateSitPose();
   if (CF_fire && CF_fire.root) {
     CF_clearFireMeshes();
   } else {
@@ -1397,9 +1405,15 @@ function CF_boot(e, t, n, r) {
   }
   (async () => {
     if (CF_progress.stacks > 0) await CF_restorePile(e, t, n);
-    if (CF_progress.fireLit)
+    if (CF_progress.fireLit) {
       CF_lightFire(CF_progress.fireBuild || "teepee", { instant: !0 });
-    else if (CF_progress.fireReady) CF_showFirePrompt();
+      // If instant light failed (missing mats / race), fall back to CTA
+      if (!CF_fireActuallyLit()) {
+        CF_progress.fireLit = !1;
+        CF_save();
+        CF_showFirePrompt();
+      }
+    } else if (CF_progress.fireReady) CF_showFirePrompt();
     e.spawnLog();
   })();
 }
