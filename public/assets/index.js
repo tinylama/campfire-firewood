@@ -4618,8 +4618,9 @@ function CF_tap(el, fn) {
     last = now;
     fn(ev);
   };
-  // pointerup only — click+pointerup double-fires on many mobile browsers
+  // Shared debounce absorbs pointerup+click pairs; keep click for keyboard.
   el.addEventListener("pointerup", run, { passive: !1 });
+  el.addEventListener("click", run);
 }
 function CF_bindUI() {
   CF_tap(document.getElementById("fire-action"), () => CF_openFirePanel());
@@ -7803,6 +7804,7 @@ function wE() {
   oE.render();
 }
 wE();
+
 
 
 
