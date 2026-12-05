@@ -7772,6 +7772,36 @@ CF_bindRestUI = function () {
   CF_bindRestUI_amb();
   CF_bindAmbienceUI();
 };
+
+/* Test/debug bridge — module scope is otherwise opaque to Playwright */
+window.CF_api = {
+  getFire: () => CF_fire,
+  getProgress: () => CF_progress,
+  getRest: () => CF_rest,
+  getStream: () => CF_stream,
+  getSfx: () => CF_sfx,
+  getFxAmb: () => CF_fxAmb,
+  getClock: () => (typeof CF_clock !== "undefined" ? CF_clock : null),
+  getMilestones: () => CF_milestones,
+  haptic: (...a) => (typeof CF_haptic === "function" ? CF_haptic(...a) : null),
+  ensureStream: () =>
+    typeof CF_ensureStream === "function" ? CF_ensureStream() : null,
+  updateAmbience: (dt) =>
+    typeof CF_updateAmbience === "function" ? CF_updateAmbience(dt) : null,
+  lightFire: (b, o) => CF_lightFire(b, o),
+  goZone: (z) => (typeof CF_goZone === "function" ? CF_goZone(z) : null),
+  showFirePrompt: () => CF_showFirePrompt(),
+  setRestCta: () =>
+    typeof CF_setRestCta === "function" ? CF_setRestCta() : null,
+  bootWeather: () =>
+    typeof CF_bootWeather === "function" ? CF_bootWeather() : null,
+  installGenericStars: () => {
+    if (typeof CF_installStarfield === "function")
+      CF_installStarfield(CF_buildGenericStars());
+  },
+  save: () => CF_save(),
+  onSplit: () => CF_onSplit(),
+};
 function wE() {
   requestAnimationFrame(wE);
   let e = performance.now(),
@@ -7804,6 +7834,7 @@ function wE() {
   oE.render();
 }
 wE();
+
 
 
 
