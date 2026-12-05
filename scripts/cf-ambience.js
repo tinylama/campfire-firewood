@@ -442,6 +442,7 @@ window.CF_api = {
   getRest: () => CF_rest,
   getStream: () => CF_stream,
   getSfx: () => CF_sfx,
+  getWind: () => (typeof CF_wind !== "undefined" ? CF_wind : null),
   getFxAmb: () => CF_fxAmb,
   getClock: () => (typeof CF_clock !== "undefined" ? CF_clock : null),
   getMilestones: () => CF_milestones,
@@ -453,6 +454,7 @@ window.CF_api = {
   lightFire: (b, o) => CF_lightFire(b, o),
   goZone: (z) => (typeof CF_goZone === "function" ? CF_goZone(z) : null),
   showFirePrompt: () => CF_showFirePrompt(),
+  setFireCta: (v) => CF_setFireCta(v),
   setRestCta: () =>
     typeof CF_setRestCta === "function" ? CF_setRestCta() : null,
   bootWeather: () =>
