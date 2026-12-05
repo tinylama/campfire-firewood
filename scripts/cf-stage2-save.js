@@ -12,6 +12,71 @@ function CF_dayAmount(e) {
         ? CF_smooth(5, 7, e)
         : 1 - CF_smooth(17.5, 20, e);
 }
+
+/* Build physics profiles — relative real-fire traits */
+var CF_BUILDS = {
+  teepee: {
+    label: "Teepee",
+    blurb: "Chimney draft · tall flare",
+    oxygen: 1.35,
+    burn: 1.28,
+    flameH: 1.45,
+    flameW: 0.72,
+    spark: 1.45,
+    smoke: 0.65,
+    windCatch: 0.55,
+    roar: 0.45,
+    crackle: 1.25,
+    settle: 0.7,
+    color: 0xff7a28,
+  },
+  cabin: {
+    label: "Log cabin",
+    blurb: "Steady bed · long burn",
+    oxygen: 0.82,
+    burn: 0.68,
+    flameH: 0.82,
+    flameW: 1.28,
+    spark: 0.5,
+    smoke: 1.05,
+    windCatch: 0.22,
+    roar: 0.7,
+    crackle: 0.75,
+    settle: 1.15,
+    color: 0xff6218,
+  },
+  star: {
+    label: "Star",
+    blurb: "Open arms · wind-lean",
+    oxygen: 1.08,
+    burn: 0.98,
+    flameH: 1.05,
+    flameW: 1.18,
+    spark: 1.05,
+    smoke: 0.95,
+    windCatch: 1.05,
+    roar: 0.55,
+    crackle: 1.05,
+    settle: 0.9,
+    color: 0xff8a30,
+  },
+  torch: {
+    label: "Swedish torch",
+    blurb: "Core chimney · column",
+    oxygen: 1.55,
+    burn: 0.52,
+    flameH: 1.75,
+    flameW: 0.42,
+    spark: 0.75,
+    smoke: 0.4,
+    windCatch: 0.18,
+    roar: 0.35,
+    crackle: 1.4,
+    settle: 0.55,
+    color: 0xffb040,
+  },
+};
+
 var CF_SAVE_KEY = "campfire-firewood-v1",
   CF_progress = {
     cuts: 0,
@@ -19,6 +84,9 @@ var CF_SAVE_KEY = "campfire-firewood-v1",
     stackPieces: 0,
     fireReady: !1,
     fireLit: !1,
+    fireBuild: null,
+    woodQty: 4,
+    windBlow: 0,
     timeMode: null,
     headlampOn: !1,
     updatedAt: 0,
@@ -28,24 +96,29 @@ var CF_SAVE_KEY = "campfire-firewood-v1",
   CF_pile = null,
   CF_mats = null,
   CF_audio = null,
-  CF_restoring = !1;
+  CF_restoring = !1,
+  CF_wind = { ambient: 0.35, gust: 0, blow: 0, dir: 0.4, x: 0.35, z: 0.1 },
+  CF_sfx = null;
+
 function CF_load() {
   try {
     let e = localStorage.getItem(CF_SAVE_KEY);
     if (!e) return;
     let t = JSON.parse(e);
-    t &&
-      typeof t == "object" &&
-      (CF_progress = {
-        cuts: t.cuts | 0,
-        stacks: t.stacks | 0,
-        stackPieces: t.stackPieces | 0,
-        fireReady: !!t.fireReady,
-        fireLit: !!t.fireLit,
-        timeMode: t.timeMode || null,
-        headlampOn: !!t.headlampOn,
-        updatedAt: t.updatedAt | 0,
-      });
+    if (!t || typeof t != "object") return;
+    CF_progress = {
+      cuts: t.cuts | 0,
+      stacks: t.stacks | 0,
+      stackPieces: t.stackPieces | 0,
+      fireReady: !!t.fireReady,
+      fireLit: !!t.fireLit,
+      fireBuild: t.fireBuild && CF_BUILDS[t.fireBuild] ? t.fireBuild : null,
+      woodQty: Math.max(1, Math.min(8, t.woodQty | 0 || 4)),
+      windBlow: 0,
+      timeMode: t.timeMode || null,
+      headlampOn: !!t.headlampOn,
+      updatedAt: t.updatedAt | 0,
+    };
   } catch (e) {
     console.warn("CF save load failed", e);
   }
@@ -54,7 +127,21 @@ function CF_save() {
   try {
     CF_progress.updatedAt = Date.now();
     CF_progress.headlampOn = !!CF_state().needsHeadlamp;
-    localStorage.setItem(CF_SAVE_KEY, JSON.stringify(CF_progress));
+    localStorage.setItem(
+      CF_SAVE_KEY,
+      JSON.stringify({
+        cuts: CF_progress.cuts,
+        stacks: CF_progress.stacks,
+        stackPieces: CF_progress.stackPieces,
+        fireReady: CF_progress.fireReady,
+        fireLit: CF_progress.fireLit,
+        fireBuild: CF_progress.fireBuild,
+        woodQty: CF_progress.woodQty,
+        timeMode: CF_progress.timeMode,
+        headlampOn: CF_progress.headlampOn,
+        updatedAt: CF_progress.updatedAt,
+      })
+    );
   } catch (e) {
     console.warn("CF save failed", e);
   }
@@ -68,16 +155,46 @@ function CF_resetSave() {
 }
 function CF_setFireCta(show) {
   let e = document.getElementById("fire-action");
-  if (!e) return;
-  if (show) {
-    e.classList.add("is-visible");
-    e.setAttribute("aria-hidden", "false");
-    e.tabIndex = 0;
-  } else {
-    e.classList.remove("is-visible");
-    e.setAttribute("aria-hidden", "true");
-    e.tabIndex = -1;
+  let p = document.getElementById("fire-panel");
+  if (e) {
+    if (show) {
+      e.classList.add("is-visible");
+      e.setAttribute("aria-hidden", "false");
+      e.tabIndex = 0;
+    } else {
+      e.classList.remove("is-visible");
+      e.setAttribute("aria-hidden", "true");
+      e.tabIndex = -1;
+    }
   }
+  if (p && !show) {
+    p.classList.remove("is-visible");
+    p.setAttribute("aria-hidden", "true");
+  }
+}
+function CF_openFirePanel() {
+  if (CF_progress.fireLit) return;
+  let e = document.getElementById("fire-action");
+  let p = document.getElementById("fire-panel");
+  e && e.classList.remove("is-visible");
+  if (p) {
+    p.classList.add("is-visible");
+    p.setAttribute("aria-hidden", "false");
+    let w = document.getElementById("cf-wood");
+    if (w) w.value = String(CF_progress.woodQty || 4);
+    CF_syncWoodLabel();
+  }
+}
+function CF_closeFirePanel() {
+  let p = document.getElementById("fire-panel");
+  p &&
+    (p.classList.remove("is-visible"), p.setAttribute("aria-hidden", "true"));
+  if (CF_progress.fireReady && !CF_progress.fireLit) CF_setFireCta(!0);
+}
+function CF_syncWoodLabel() {
+  let e = document.getElementById("cf-wood-label");
+  let n = CF_progress.woodQty || 4;
+  e && (e.textContent = n + (n === 1 ? " log" : " logs"));
 }
 function CF_syncTimeButtons() {
   let e = CF_progress.timeMode || "auto";
@@ -89,18 +206,31 @@ function CF_syncTimeButtons() {
 function CF_syncHUD() {
   let e = document.getElementById("cf-progress");
   if (e) {
-    e.textContent = CF_progress.fireLit
-      ? "Campfire lit"
-      : CF_progress.fireReady && !CF_progress.fireLit
-        ? "Wood stacked · light the campfire"
-        : CF_progress.stacks > 0
-          ? "Stacked " + CF_progress.stacks + " · cuts " + CF_progress.cuts
-          : CF_progress.cuts > 0
-            ? "Cuts " + CF_progress.cuts
-            : "Split wood to begin";
+    if (CF_progress.fireLit) {
+      let b = CF_BUILDS[CF_progress.fireBuild] || CF_BUILDS.teepee;
+      let fuel =
+        CF_fire && CF_fire.fuel != null ? Math.round(CF_fire.fuel * 100) : 100;
+      e.textContent =
+        b.label +
+        " lit · " +
+        (CF_progress.woodQty || 4) +
+        " logs · fuel " +
+        fuel +
+        "%";
+    } else if (CF_progress.fireReady)
+      e.textContent = "Wood stacked · choose a fire build";
+    else if (CF_progress.stacks > 0)
+      e.textContent =
+        "Stacked " + CF_progress.stacks + " · cuts " + CF_progress.cuts;
+    else if (CF_progress.cuts > 0)
+      e.textContent = "Cuts " + CF_progress.cuts;
+    else e.textContent = "Split wood to begin";
   }
   CF_syncTimeButtons();
   CF_setFireCta(!!(CF_progress.fireReady && !CF_progress.fireLit));
+  let fuelEl = document.getElementById("cf-fuel-bar");
+  if (fuelEl && CF_fire && CF_fire.lit)
+    fuelEl.style.width = Math.max(0, Math.min(100, CF_fire.fuel * 100)) + "%";
 }
 function CF_tap(el, fn) {
   if (!el) return;
@@ -118,10 +248,13 @@ function CF_tap(el, fn) {
   el.addEventListener("click", run);
 }
 function CF_bindUI() {
-  CF_tap(document.getElementById("fire-action"), () => CF_lightFire());
+  CF_tap(document.getElementById("fire-action"), () => CF_openFirePanel());
   CF_tap(document.getElementById("cf-reset"), () => {
     if (window.confirm("Reset firewood progress?")) CF_resetSave();
   });
+  CF_tap(document.getElementById("fire-panel-close"), () =>
+    CF_closeFirePanel()
+  );
   document.querySelectorAll(".cf-time-btn").forEach((btn) => {
     CF_tap(btn, () => {
       let mode = btn.getAttribute("data-time") || "auto";
@@ -130,10 +263,62 @@ function CF_bindUI() {
       CF_save();
     });
   });
+  document.querySelectorAll(".cf-build-btn").forEach((btn) => {
+    CF_tap(btn, () => {
+      let id = btn.getAttribute("data-build");
+      if (!CF_BUILDS[id]) return;
+      CF_lightFire(id);
+    });
+  });
+  let wood = document.getElementById("cf-wood");
+  if (wood) {
+    wood.addEventListener("input", () => {
+      CF_progress.woodQty = Math.max(1, Math.min(8, wood.value | 0 || 4));
+      CF_syncWoodLabel();
+      if (CF_fire && CF_fire.lit) CF_applyFuelFromWood(!1);
+      CF_save();
+    });
+  }
+  let add = document.getElementById("cf-wood-add");
+  let sub = document.getElementById("cf-wood-sub");
+  CF_tap(add, () => {
+    CF_progress.woodQty = Math.min(8, (CF_progress.woodQty || 4) + 1);
+    if (wood) wood.value = String(CF_progress.woodQty);
+    CF_syncWoodLabel();
+    if (CF_fire && CF_fire.lit) CF_applyFuelFromWood(!0);
+    CF_save();
+  });
+  CF_tap(sub, () => {
+    CF_progress.woodQty = Math.max(1, (CF_progress.woodQty || 4) - 1);
+    if (wood) wood.value = String(CF_progress.woodQty);
+    CF_syncWoodLabel();
+    if (CF_fire && CF_fire.lit) CF_applyFuelFromWood(!1);
+    CF_save();
+  });
+  let blow = document.getElementById("cf-blow");
+  if (blow) {
+    let setBlow = (v) => {
+      CF_wind.blow = v;
+      CF_progress.windBlow = v;
+      blow.setAttribute("aria-pressed", v > 0.05 ? "true" : "false");
+    };
+    blow.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setBlow(1);
+    });
+    ["pointerup", "pointercancel", "pointerleave"].forEach((ev) =>
+      blow.addEventListener(ev, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setBlow(0);
+      })
+    );
+  }
   CF_syncTimeButtons();
+  CF_syncWoodLabel();
 }
 function CF_state() {
-  // Prefer explicit UI/save choice over a sticky ?time= query once the user picks a mode.
   let e =
     CF_progress.timeMode ||
     new URLSearchParams(location.search).get("time");
@@ -183,7 +368,6 @@ function CF_onStackComplete(e) {
   CF_progress.fireReady = !0;
   CF_save();
   CF_showFirePrompt();
-  // Allow a later stack cycle to count again after the next log finishes splitting.
   setTimeout(() => {
     CF_progress._stackGate = !1;
   }, 800);
@@ -193,7 +377,7 @@ function CF_showFirePrompt() {
   CF_progress.fireReady = !0;
   CF_setFireCta(!0);
   let e = document.getElementById("cf-progress");
-  e && (e.textContent = "Wood stacked · light the campfire");
+  e && (e.textContent = "Wood stacked · choose a fire build");
   let t = document.getElementById("hint-overlay");
   if (t && !t.classList.contains("fade-out")) {
     let n = t.querySelector(".hint-action");
@@ -201,23 +385,28 @@ function CF_showFirePrompt() {
   }
 }
 function CF_firePos() {
-  // Mid-gap of the woodpile arc (open clearing), outside the stack radius.
   let e = (255 * Math.PI) / 180,
     t = 72 * ld;
   return new z(Math.cos(e) * t, cd + 0.02, Math.sin(e) * t);
 }
-function CF_makeFlameMat() {
+function CF_makeFlameMat(tint) {
   let e = document.createElement("canvas");
   e.width = 64;
-  e.height = 128;
+  e.height = 160;
   let t = e.getContext("2d"),
-    n = t.createRadialGradient(32, 100, 4, 32, 55, 48);
-  n.addColorStop(0, "rgba(255,250,220,1)");
-  n.addColorStop(0.22, "rgba(255,180,50,0.95)");
-  n.addColorStop(0.5, "rgba(255,80,12,0.6)");
+    n = t.createRadialGradient(32, 130, 3, 32, 50, 55);
+  n.addColorStop(0, "rgba(255,252,230,1)");
+  n.addColorStop(0.18, "rgba(255,200,70,0.98)");
+  n.addColorStop(0.42, "rgba(255,110,20,0.75)");
+  n.addColorStop(0.7, "rgba(180,30,0,0.35)");
   n.addColorStop(1, "rgba(20,0,0,0)");
   t.fillStyle = n;
-  t.fillRect(0, 0, 64, 128);
+  t.fillRect(0, 0, 64, 160);
+  if (tint) {
+    t.globalCompositeOperation = "source-atop";
+    t.fillStyle = tint;
+    t.fillRect(0, 0, 64, 160);
+  }
   let r = new rn(e);
   r.needsUpdate = !0;
   return new ti({
@@ -228,132 +417,476 @@ function CF_makeFlameMat() {
     side: 2,
   });
 }
-function CF_buildFire() {
-  if (CF_fire) return CF_fire;
-  let e = new Rn(),
-    t = CF_firePos();
-  e.position.copy(t);
-  let n = new No(16745760, 0, 4.5, 2);
-  n.position.set(0, 0.35, 0);
-  e.add(n);
-  let r = new No(16730624, 0, 2.2, 2);
-  r.position.set(0.05, 0.12, 0);
-  e.add(r);
-  let i = CF_makeFlameMat(),
-    a = [];
-  for (let t = 0; t < 5; t++) {
-    let n = new pi(new Ta(0.28 + t * 0.05, 0.55 + t * 0.12), i.clone());
-    n.position.set(
-      (Math.random() - 0.5) * 0.12,
-      0.2 + t * 0.04,
-      (Math.random() - 0.5) * 0.12
+function CF_makeSmokeMat() {
+  let e = document.createElement("canvas");
+  e.width = 64;
+  e.height = 64;
+  let t = e.getContext("2d"),
+    n = t.createRadialGradient(32, 32, 2, 32, 32, 30);
+  n.addColorStop(0, "rgba(220,220,220,0.55)");
+  n.addColorStop(0.5, "rgba(140,140,140,0.22)");
+  n.addColorStop(1, "rgba(40,40,40,0)");
+  t.fillStyle = n;
+  t.fillRect(0, 0, 64, 64);
+  let r = new rn(e);
+  r.needsUpdate = !0;
+  return new ti({
+    map: r,
+    transparent: !0,
+    depthWrite: !1,
+    blending: 2,
+    side: 2,
+    opacity: 0.45,
+  });
+}
+function CF_woodMat() {
+  return new Fa({ color: 0x2a1810, roughness: 1, metalness: 0 });
+}
+function CF_clearFireMeshes() {
+  if (!CF_fire || !CF_fire.root) return;
+  let root = CF_fire.root;
+  while (root.children.length) {
+    let c = root.children[0];
+    root.remove(c);
+    if (c.geometry && c.geometry.dispose) c.geometry.dispose();
+  }
+}
+function CF_layoutLogs(buildId, woodQty) {
+  let logs = [];
+  let mat = CF_woodMat();
+  let n = Math.max(3, Math.min(10, 3 + (woodQty | 0)));
+  if (buildId === "teepee") {
+    for (let i = 0; i < n; i++) {
+      let a = (i / n) * Math.PI * 2;
+      let geo = new wa(0.035, 0.055, 0.55 + (woodQty - 4) * 0.03, 7);
+      geo.translate(0, 0.28, 0);
+      let m = new pi(geo, mat);
+      m.position.set(Math.cos(a) * 0.16, 0, Math.sin(a) * 0.16);
+      m.lookAt(0, 0.55, 0);
+      m.castShadow = !0;
+      logs.push(m);
+    }
+  } else if (buildId === "cabin") {
+    let len = 0.42 + woodQty * 0.015;
+    let layers = Math.min(4, 2 + Math.floor(woodQty / 3));
+    for (let y = 0; y < layers; y++) {
+      for (let k = 0; k < 2; k++) {
+        let geo = new wa(0.04, 0.045, len, 6);
+        geo.rotateZ(Math.PI / 2);
+        let m = new pi(geo, mat);
+        let odd = y % 2;
+        if (odd === 0)
+          m.position.set(k === 0 ? -0.14 : 0.14, 0.05 + y * 0.08, 0);
+        else {
+          m.rotation.y = Math.PI / 2;
+          m.position.set(0, 0.05 + y * 0.08, k === 0 ? -0.14 : 0.14);
+        }
+        m.castShadow = !0;
+        logs.push(m);
+      }
+    }
+  } else if (buildId === "star") {
+    let arms = Math.min(8, Math.max(5, woodQty + 1));
+    for (let i = 0; i < arms; i++) {
+      let a = (i / arms) * Math.PI * 2;
+      let geo = new wa(0.032, 0.048, 0.5, 6);
+      geo.translate(0, 0.25, 0);
+      let m = new pi(geo, mat);
+      m.position.set(Math.cos(a) * 0.05, 0.02, Math.sin(a) * 0.05);
+      m.rotation.z = Math.PI / 2.6;
+      m.rotation.y = -a;
+      m.castShadow = !0;
+      logs.push(m);
+    }
+  } else {
+    // Swedish torch — vertical trunk with wedge cuts suggested by slim side sticks
+    let h = 0.55 + woodQty * 0.02;
+    let trunk = new pi(new wa(0.11, 0.12, h, 10), mat);
+    trunk.position.y = h / 2;
+    trunk.castShadow = !0;
+    logs.push(trunk);
+    for (let i = 0; i < 4; i++) {
+      let a = (i / 4) * Math.PI * 2 + 0.2;
+      let geo = new wa(0.02, 0.025, h * 0.9, 5);
+      let m = new pi(geo, mat);
+      m.position.set(Math.cos(a) * 0.09, h * 0.45, Math.sin(a) * 0.09);
+      m.castShadow = !0;
+      logs.push(m);
+    }
+  }
+  return logs;
+}
+function CF_applyFuelFromWood(boost) {
+  if (!CF_fire) return;
+  let qty = CF_progress.woodQty || 4;
+  let target = Math.min(1.35, 0.35 + qty * 0.12);
+  if (boost) CF_fire.fuel = Math.min(1.35, CF_fire.fuel + 0.18);
+  else CF_fire.fuel = Math.min(CF_fire.fuel, target);
+  CF_fire.woodScale = 0.65 + qty * 0.09;
+  CF_syncHUD();
+}
+function CF_buildFire(buildId) {
+  buildId = buildId || CF_progress.fireBuild || "teepee";
+  let profile = CF_BUILDS[buildId] || CF_BUILDS.teepee;
+  if (CF_fire && CF_fire.root) {
+    CF_clearFireMeshes();
+  } else {
+    let root = new Rn();
+    root.position.copy(CF_firePos());
+    QT.add(root);
+    CF_fire = { root, lit: !1 };
+  }
+  let root = CF_fire.root;
+  let qty = CF_progress.woodQty || 4;
+  let logs = CF_layoutLogs(buildId, qty);
+  for (let m of logs) root.add(m);
+
+  let main = new No(profile.color, 0, 5.2, 2);
+  main.position.set(0, 0.28 * profile.flameH, 0);
+  root.add(main);
+  let ember = new No(0xff3a10, 0, 2.4, 2);
+  ember.position.set(0.04, 0.1, 0.02);
+  root.add(ember);
+  let fill = new No(0xff9050, 0, 3.2, 2);
+  fill.position.set(-0.08, 0.4 * profile.flameH, 0.05);
+  root.add(fill);
+
+  let flameMat = CF_makeFlameMat();
+  let flames = [];
+  let count = buildId === "torch" ? 4 : buildId === "cabin" ? 7 : 6;
+  for (let i = 0; i < count; i++) {
+    let w = (0.22 + i * 0.04) * profile.flameW * (0.85 + qty * 0.03);
+    let h = (0.48 + i * 0.1) * profile.flameH * (0.85 + qty * 0.04);
+    let mesh = new pi(new Ta(w, h), flameMat.clone());
+    let spread =
+      buildId === "torch" ? 0.03 : buildId === "cabin" ? 0.16 : 0.1;
+    mesh.position.set(
+      (Math.random() - 0.5) * spread,
+      0.16 + i * 0.035 * profile.flameH,
+      (Math.random() - 0.5) * spread
     );
-    n.frustumCulled = !1;
-    e.add(n);
-    a.push({
-      mesh: n,
+    mesh.frustumCulled = !1;
+    root.add(mesh);
+    flames.push({
+      mesh,
       phase: Math.random() * Math.PI * 2,
-      baseY: n.position.y,
-      baseSX: n.scale.x,
-      baseSY: n.scale.y,
+      baseY: mesh.position.y,
+      baseSX: mesh.scale.x,
+      baseSY: mesh.scale.y,
+      baseX: mesh.position.x,
+      baseZ: mesh.position.z,
     });
   }
-  let o = new wa(0.045, 0.07, 0.42, 8);
-  o.translate(0, 0.21, 0);
-  let s = new Fa({ color: 0x2a1810, roughness: 1, metalness: 0 });
-  for (let t = 0; t < 5; t++) {
-    let n = new pi(o, s),
-      r = (t / 5) * Math.PI * 2;
-    n.position.set(Math.cos(r) * 0.11, 0, Math.sin(r) * 0.11);
-    n.rotation.z = (Math.random() - 0.5) * 0.35;
-    n.rotation.x = Math.PI / 2 + (Math.random() - 0.5) * 0.2;
-    n.castShadow = !0;
-    e.add(n);
+
+  let smokeMat = CF_makeSmokeMat();
+  let smokes = [];
+  let smokeN = Math.round(3 + profile.smoke * 3);
+  for (let i = 0; i < smokeN; i++) {
+    let mesh = new pi(new Ta(0.35, 0.35), smokeMat.clone());
+    mesh.position.set(
+      (Math.random() - 0.5) * 0.1,
+      0.55 + Math.random() * 0.3,
+      (Math.random() - 0.5) * 0.1
+    );
+    mesh.frustumCulled = !1;
+    root.add(mesh);
+    smokes.push({
+      mesh,
+      phase: Math.random() * 10,
+      speed: 0.12 + Math.random() * 0.1,
+    });
   }
-  let l = new Vr(),
-    u = new Float32Array(180);
-  l.setAttribute("position", new Er(u, 3));
-  let d = new pa(
-    l,
+
+  let sparkGeo = new Vr();
+  let sparkArr = new Float32Array(240);
+  sparkGeo.setAttribute("position", new Er(sparkArr, 3));
+  let sparks = new pa(
+    sparkGeo,
     new ca({
-      color: 16757320,
-      size: 0.035,
+      color: 0xffc060,
+      size: 0.032,
       transparent: !0,
       depthWrite: !1,
       blending: 2,
-      opacity: 0.9,
+      opacity: 0.95,
     })
   );
-  e.add(d);
-  e.visible = !1;
-  QT.add(e);
-  CF_fire = {
-    root: e,
-    main: n,
-    ember: r,
-    flames: a,
-    sparks: d,
-    sparkArr: u,
+  root.add(sparks);
+
+  // heat haze plane
+  let haze = new pi(
+    new Ta(0.7 * profile.flameW, 0.9 * profile.flameH),
+    new ti({
+      color: 0xffaa66,
+      transparent: !0,
+      opacity: 0.08,
+      depthWrite: !1,
+      blending: 2,
+      side: 2,
+    })
+  );
+  haze.position.y = 0.45 * profile.flameH;
+  root.add(haze);
+
+  Object.assign(CF_fire, {
+    buildId,
+    profile,
+    main,
+    ember,
+    fill,
+    flames,
+    smokes,
+    sparks,
+    sparkArr,
+    haze,
+    logs,
     age: 0,
     lit: !1,
+    fuel: Math.min(1.2, 0.4 + qty * 0.12),
+    woodScale: 0.65 + qty * 0.09,
     targetMain: 0,
     targetEmber: 0,
-  };
+    intensity: 0,
+  });
+  root.visible = !1;
   return CF_fire;
 }
-function CF_lightFire() {
-  if (CF_progress.fireLit && CF_fire && CF_fire.lit) return;
-  let e = CF_buildFire();
-  e.root.visible = !0;
-  e.lit = !0;
-  e.age = 0;
-  e.targetMain = 3.2;
-  e.targetEmber = 1.35;
+function CF_initSfx(profile) {
+  try {
+    let ctx =
+      (CF_audio && CF_audio.listener && CF_audio.listener.context) ||
+      new (window.AudioContext || window.webkitAudioContext)();
+    if (CF_sfx && CF_sfx.ctx) CF_stopSfx();
+    let master = ctx.createGain();
+    master.gain.value = 0;
+    master.connect(ctx.destination);
+
+    // brownish noise buffer
+    let buf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    let data = buf.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < data.length; i++) {
+      let white = Math.random() * 2 - 1;
+      last = (last + 0.02 * white) / 1.02;
+      data[i] = last * 3.5;
+    }
+    let noise = ctx.createBufferSource();
+    noise.buffer = buf;
+    noise.loop = !0;
+    let crackleGain = ctx.createGain();
+    crackleGain.gain.value = 0.12 * profile.crackle;
+    let filter = ctx.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.frequency.value = 1800 + profile.crackle * 600;
+    filter.Q.value = 0.8;
+    noise.connect(filter);
+    filter.connect(crackleGain);
+    crackleGain.connect(master);
+    noise.start();
+
+    let roar = ctx.createOscillator();
+    roar.type = "sawtooth";
+    roar.frequency.value = 55 + profile.roar * 20;
+    let roarGain = ctx.createGain();
+    roarGain.gain.value = 0.02 * profile.roar;
+    let roarFilter = ctx.createBiquadFilter();
+    roarFilter.type = "lowpass";
+    roarFilter.frequency.value = 180;
+    roar.connect(roarFilter);
+    roarFilter.connect(roarGain);
+    roarGain.connect(master);
+    roar.start();
+
+    CF_sfx = {
+      ctx,
+      master,
+      noise,
+      crackleGain,
+      roar,
+      roarGain,
+      filter,
+      profile,
+    };
+    if (ctx.state === "suspended") ctx.resume();
+  } catch (e) {
+    console.warn("CF sfx init", e);
+    CF_sfx = null;
+  }
+}
+function CF_stopSfx() {
+  if (!CF_sfx) return;
+  try {
+    CF_sfx.master.gain.value = 0;
+    CF_sfx.noise.stop();
+    CF_sfx.roar.stop();
+  } catch (e) {}
+  CF_sfx = null;
+}
+function CF_updateSfx(intensity, profile, windMag) {
+  if (!CF_sfx) return;
+  let t = CF_sfx.ctx.currentTime;
+  let vol = Math.max(0, Math.min(0.55, intensity * 0.45 + windMag * 0.05));
+  CF_sfx.master.gain.cancelScheduledValues(t);
+  CF_sfx.master.gain.linearRampToValueAtTime(vol, t + 0.08);
+  CF_sfx.crackleGain.gain.value = 0.08 * profile.crackle * (0.6 + intensity);
+  CF_sfx.roarGain.gain.value = 0.015 * profile.roar * (0.5 + intensity * 1.2);
+  CF_sfx.filter.frequency.value =
+    1400 + profile.crackle * 700 + windMag * 400 + intensity * 300;
+}
+function CF_lightFire(buildId) {
+  buildId = buildId || CF_progress.fireBuild || "teepee";
+  if (!CF_BUILDS[buildId]) buildId = "teepee";
+  CF_progress.fireBuild = buildId;
+  let fire = CF_buildFire(buildId);
+  let profile = fire.profile;
+  fire.root.visible = !0;
+  fire.lit = !0;
+  fire.age = 0;
+  CF_applyFuelFromWood(!0);
+  fire.targetMain = 2.4 * profile.oxygen * fire.woodScale;
+  fire.targetEmber = 1.0 * fire.woodScale;
+  fire.intensity = 0.2;
   CF_progress.fireLit = !0;
   CF_progress.fireReady = !0;
   CF_save();
-  CF_syncHUD();
+  CF_closeFirePanel();
+  CF_setFireCta(!1);
+  CF_initSfx(profile);
   try {
     CF_audio &&
       CF_audio.playStack &&
-      CF_audio.playStack(e.root.position, QT);
-  } catch (t) {}
-  CF_setFireCta(!1);
+      CF_audio.playStack(fire.root.position, QT);
+  } catch (e) {}
+  // soft camera nudge toward fire clearing
+  try {
+    if (eE && typeof eE.azimuth === "number") {
+      eE.azimuth += (2.2 - eE.azimuth) * 0.35;
+    }
+  } catch (e) {}
 }
-function CF_updateFire(e) {
-  let t = CF_fire;
-  if (!t || !t.lit) return;
-  t.age += e;
-  let n = performance.now() / 1000,
-    r = 0.85 + 0.25 * Math.sin(n * 7.3) + 0.12 * Math.sin(n * 13.1);
-  t.main.intensity += (t.targetMain * r - t.main.intensity) * 0.15;
-  t.ember.intensity +=
-    (t.targetEmber * (0.9 + 0.2 * Math.sin(n * 5.1)) - t.ember.intensity) *
-    0.12;
-  t.main.visible = t.main.intensity > 0.02;
-  for (let e of t.flames) {
+function CF_updateWind(dt) {
+  let t = performance.now() / 1000;
+  CF_wind.ambient = 0.25 + 0.2 * Math.sin(t * 0.17) + 0.1 * Math.sin(t * 0.41);
+  if (Math.random() < 0.01) CF_wind.gust = 0.6 + Math.random() * 0.8;
+  CF_wind.gust *= Math.pow(0.2, dt);
+  CF_wind.blow *= Math.pow(0.05, dt);
+  if (CF_progress.windBlow > 0.5) CF_wind.blow = 1;
+  CF_wind.dir += (Math.sin(t * 0.11) * 0.5 - CF_wind.dir) * 0.02;
+  let mag = CF_wind.ambient + CF_wind.gust + CF_wind.blow * 1.2;
+  CF_wind.x = Math.cos(CF_wind.dir) * mag;
+  CF_wind.z = Math.sin(CF_wind.dir) * mag;
+  let el = document.getElementById("cf-wind-meter");
+  if (el) el.style.width = Math.min(100, mag * 45) + "%";
+  return mag;
+}
+function CF_updateFire(dt) {
+  let fire = CF_fire;
+  if (!fire || !fire.lit) return;
+  let profile = fire.profile || CF_BUILDS.teepee;
+  fire.age += dt;
+  let windMag = CF_updateWind(dt);
+  let windEffect = windMag * profile.windCatch;
+
+  // Fuel burn: oxygen + wind fans burn; low wood dies out
+  let burn =
+    profile.burn *
+    (0.55 + profile.oxygen * 0.35) *
+    (0.85 + windEffect * 0.25) *
+    dt *
+    0.035;
+  fire.fuel = Math.max(0, fire.fuel - burn);
+  if (fire.fuel <= 0.02) {
+    fire.intensity *= 0.96;
+    fire.targetMain *= 0.95;
+    fire.targetEmber *= 0.95;
+    if (fire.intensity < 0.04) {
+      fire.lit = !1;
+      fire.root.visible = !1;
+      CF_progress.fireLit = !1;
+      CF_stopSfx();
+      CF_save();
+      return;
+    }
+  }
+
+  let fuelMul = Math.pow(Math.max(0.05, fire.fuel), 0.7);
+  let oxy = profile.oxygen * (0.75 + windEffect * 0.2);
+  let want =
+    fuelMul * oxy * fire.woodScale * (0.75 + 0.25 * Math.sin(fire.age * 2));
+  fire.intensity += (want - fire.intensity) * Math.min(1, dt * 2.5);
+
+  let flicker =
+    0.82 +
+    0.18 * Math.sin(performance.now() / 1000 * (7 + profile.crackle)) +
+    0.1 * Math.sin(performance.now() / 1000 * 13) +
+    windEffect * 0.12 * Math.sin(performance.now() / 1000 * 19);
+
+  fire.main.intensity =
+    fire.targetMain * fire.intensity * flicker * profile.flameH;
+  fire.ember.intensity =
+    fire.targetEmber * fire.intensity * (0.85 + 0.15 * flicker);
+  fire.fill.intensity = fire.main.intensity * 0.35;
+  fire.main.position.x = CF_wind.x * 0.05 * profile.windCatch;
+  fire.main.position.z = CF_wind.z * 0.05 * profile.windCatch;
+  fire.main.visible = fire.main.intensity > 0.03;
+
+  let leanX = CF_wind.x * 0.12 * profile.windCatch;
+  let leanZ = CF_wind.z * 0.12 * profile.windCatch;
+  let n = performance.now() / 1000;
+  for (let f of fire.flames) {
     let i =
       1 +
-      0.35 * Math.sin(n * 6 + e.phase) +
-      0.2 * Math.sin(n * 11 + e.phase * 1.7);
-    e.mesh.scale.set(
-      e.baseSX * (0.85 + 0.3 * Math.sin(n * 8 + e.phase)),
-      e.baseSY * i,
-      1
+      0.28 * Math.sin(n * (5.5 + profile.crackle) + f.phase) +
+      0.18 * Math.sin(n * 11 + f.phase * 1.7) +
+      windEffect * 0.2;
+    let hScale = profile.flameH * fire.intensity * i * (0.85 + fire.fuel * 0.3);
+    let wScale =
+      profile.flameW *
+      (0.9 + 0.2 * Math.sin(n * 8 + f.phase)) *
+      (0.7 + fire.intensity * 0.5);
+    f.mesh.scale.set(f.baseSX * wScale, f.baseSY * hScale, 1);
+    f.mesh.position.x = f.baseX + leanX + Math.sin(n * 3 + f.phase) * 0.01;
+    f.mesh.position.z = f.baseZ + leanZ;
+    f.mesh.position.y = f.baseY * (0.85 + fire.intensity * 0.4) + 0.03 * Math.sin(n * 5 + f.phase);
+    f.mesh.lookAt($T.position);
+    f.mesh.material.opacity = Math.min(
+      0.95,
+      0.35 + fire.intensity * 0.55 + 0.15 * Math.sin(n * 9 + f.phase)
     );
-    e.mesh.position.y = e.baseY + 0.04 * Math.sin(n * 5 + e.phase);
-    e.mesh.lookAt($T.position);
-    e.mesh.material.opacity =
-      0.65 + 0.3 * Math.sin(n * 9 + e.phase);
   }
-  let i = t.sparkArr;
-  for (let e = 0; e < i.length; e += 3) {
-    let a = e / 3 + n;
-    i[e] = Math.sin(a * 3.1) * 0.18;
-    i[e + 1] = 0.15 + ((a * 0.35) % 1.1);
-    i[e + 2] = Math.cos(a * 2.7) * 0.18;
+  if (fire.haze) {
+    fire.haze.position.x = leanX * 1.4;
+    fire.haze.position.z = leanZ * 1.4;
+    fire.haze.lookAt($T.position);
+    fire.haze.material.opacity = 0.04 + fire.intensity * 0.08 + windEffect * 0.03;
   }
-  t.sparks.geometry.attributes.position.needsUpdate = !0;
+  for (let s of fire.smokes) {
+    s.mesh.position.y += s.speed * profile.smoke * dt * (0.8 + windEffect);
+    s.mesh.position.x += CF_wind.x * 0.15 * dt;
+    s.mesh.position.z += CF_wind.z * 0.15 * dt;
+    s.mesh.lookAt($T.position);
+    s.mesh.material.opacity =
+      0.12 * profile.smoke * fire.intensity * (0.5 + 0.5 * Math.sin(n + s.phase));
+    if (s.mesh.position.y > 2.2) {
+      s.mesh.position.y = 0.5;
+      s.mesh.position.x = (Math.random() - 0.5) * 0.1;
+      s.mesh.position.z = (Math.random() - 0.5) * 0.1;
+    }
+  }
+  let arr = fire.sparkArr;
+  let sparkRate = profile.spark * fire.intensity;
+  for (let i = 0; i < arr.length; i += 3) {
+    let id = i / 3 + n * (1.2 + sparkRate);
+    let rise = (id * 0.31 * sparkRate) % 1.25;
+    arr[i] = Math.sin(id * 2.7) * 0.12 * profile.flameW + leanX * rise * 2;
+    arr[i + 1] = 0.12 + rise * (0.7 + profile.flameH * 0.5);
+    arr[i + 2] = Math.cos(id * 2.1) * 0.12 * profile.flameW + leanZ * rise * 2;
+  }
+  fire.sparks.geometry.attributes.position.needsUpdate = !0;
+  fire.sparks.material.opacity = Math.min(1, 0.4 + sparkRate * 0.5);
+
+  CF_updateSfx(fire.intensity, profile, windMag);
+  if ((fire.age * 2) % 1 < dt * 2) CF_syncHUD();
 }
 function CF_restorePile(e, t, n) {
   if (!n || CF_progress.stacks <= 0) return Promise.resolve();
@@ -389,21 +922,21 @@ function CF_boot(e, t, n, r) {
   CF_audio = r;
   CF_load();
   let i = new URLSearchParams(location.search);
-  // Seed timeMode from URL only when save has no preference yet.
   if (!CF_progress.timeMode && i.get("time")) {
     let a = i.get("time");
     if (a === "day" || a === "dusk" || a === "night") CF_progress.timeMode = a;
   }
+  if (!CF_progress.woodQty) CF_progress.woodQty = 4;
   CF_bindUI();
   CF_syncHUD();
-  CF_buildFire();
   if (i.get("fire") === "1") {
     CF_progress.fireReady = !0;
     CF_progress.stacks = Math.max(1, CF_progress.stacks);
   }
   (async () => {
     if (CF_progress.stacks > 0) await CF_restorePile(e, t, n);
-    if (CF_progress.fireLit) CF_lightFire();
+    if (CF_progress.fireLit)
+      CF_lightFire(CF_progress.fireBuild || "teepee");
     else if (CF_progress.fireReady) CF_showFirePrompt();
     e.spawnLog();
   })();
@@ -447,9 +980,16 @@ function CF_tick() {
   CF_amb &&
     (CF_amb.color.setRGB(h.r, h.g, h.b),
     (CF_amb.intensity = 0.25 + t * 1.75));
-  ZT.toneMappingExposure = 0.75 + t * 0.35;
+  // Warm exposure bump when fire is strong at night
+  let fireGlow =
+    CF_fire && CF_fire.lit ? CF_fire.intensity * 0.2 * (1 - t) : 0;
+  ZT.toneMappingExposure = 0.75 + t * 0.35 + fireGlow;
   let b = e.needsHeadlamp ? Math.min(1, n * 1.35) * 3.4 : 0,
     x = e.needsHeadlamp ? n * 0.55 : 0;
+  if (CF_fire && CF_fire.lit && CF_fire.intensity > 0.3) {
+    b *= 0.55;
+    x *= 0.55;
+  }
   CF_head.spot.intensity += (b - CF_head.spot.intensity) * 0.1;
   CF_head.fill.intensity += (x - CF_head.fill.intensity) * 0.1;
   CF_head.spot.visible = CF_head.spot.intensity > 0.02;

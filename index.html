@@ -61,6 +61,51 @@
         <span class="fire-action-star" aria-hidden="true">&#10022;</span>
         Light campfire
       </button>
+
+      <div
+        id="fire-panel"
+        class="fire-panel"
+        aria-hidden="true"
+        role="dialog"
+        aria-label="Choose fire build"
+      >
+        <div class="fire-panel-head">
+          <div class="fire-panel-title">Choose a fire build</div>
+          <button type="button" id="fire-panel-close" class="fire-panel-close" aria-label="Close">
+            Close
+          </button>
+        </div>
+        <div class="fire-builds" role="list">
+          <button type="button" class="cf-build-btn" data-build="teepee" role="listitem">
+            <span class="cf-build-name">Teepee</span>
+            <span class="cf-build-blurb">Chimney draft · tall flare</span>
+          </button>
+          <button type="button" class="cf-build-btn" data-build="cabin" role="listitem">
+            <span class="cf-build-name">Log cabin</span>
+            <span class="cf-build-blurb">Steady bed · long burn</span>
+          </button>
+          <button type="button" class="cf-build-btn" data-build="star" role="listitem">
+            <span class="cf-build-name">Star</span>
+            <span class="cf-build-blurb">Open arms · wind-lean</span>
+          </button>
+          <button type="button" class="cf-build-btn" data-build="torch" role="listitem">
+            <span class="cf-build-name">Swedish torch</span>
+            <span class="cf-build-blurb">Core chimney · column</span>
+          </button>
+        </div>
+        <div class="fire-fuel-row">
+          <span class="fire-fuel-label">Wood</span>
+          <button type="button" id="cf-wood-sub" class="cf-wood-step" aria-label="Less wood">−</button>
+          <input id="cf-wood" class="cf-wood" type="range" min="1" max="8" step="1" value="4" aria-label="Wood quantity" />
+          <button type="button" id="cf-wood-add" class="cf-wood-step" aria-label="More wood">+</button>
+          <span id="cf-wood-label" class="cf-wood-value">4 logs</span>
+        </div>
+        <div class="fire-wind-row">
+          <button type="button" id="cf-blow" class="cf-blow" aria-pressed="false">Hold to blow</button>
+          <div class="cf-wind-track" aria-hidden="true"><div id="cf-wind-meter" class="cf-wind-meter"></div></div>
+        </div>
+        <div class="cf-fuel-track" aria-hidden="true"><div id="cf-fuel-bar" class="cf-fuel-bar"></div></div>
+      </div>
     </div>
   </body>
 </html>

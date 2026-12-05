@@ -8,8 +8,8 @@ Faithful recreation of [screen.toys/firewood](https://screen.toys/firewood/) for
 - Loading + hint UI (no App Store / credit overlays)
 - Clock-driven day → dusk → night (or Light menu / `?time=day|dusk|night`)
 - Camera headlamp at night
-- **Stage 2:** after wood is stacked, **Light campfire** starts a fire in the clearing
-- Progress persists in `localStorage` (cuts, stacks, fire, time preference); **Reset** clears it
+- **Stage 2:** after wood is stacked, **Light campfire** opens a build picker (teepee / log cabin / star / Swedish torch) with wood quantity, ambient + blow wind, per-build audio, and physics VFX
+- Progress persists in `localStorage` (cuts, stacks, fire build, wood qty, time preference); **Reset** clears it
 
 ## Develop
 
