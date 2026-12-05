@@ -4563,6 +4563,18 @@ function CF_openFirePanel() {
     let w = document.getElementById("cf-wood");
     if (w) w.value = String(CF_progress.woodQty || 4);
     CF_syncWoodLabel();
+    let hint = document.getElementById("cf-light-diff");
+    if (hint && typeof CF_lightingDifficulty === "function") {
+      let d = CF_lightingDifficulty();
+      hint.textContent =
+        d < 0.2
+          ? "Conditions: dry — quick light"
+          : d < 0.4
+            ? "Conditions: fair — steady light"
+            : d < 0.6
+              ? "Conditions: damp/windy — may sputter"
+              : "Conditions: wet — blow to help kindling";
+    }
   }
 }
 function CF_closeFirePanel() {
@@ -5127,7 +5139,8 @@ function CF_updateSfx(intensity, profile, windMag) {
   CF_sfx.roarGain.gain.value = roar;
   CF_sfx.filter.frequency.value = filt;
 }
-function CF_lightFire(buildId) {
+function CF_lightFire(buildId, opts) {
+  opts = opts || {};
   buildId = buildId || CF_progress.fireBuild || "teepee";
   if (!CF_BUILDS[buildId]) buildId = "teepee";
   CF_progress.fireBuild = buildId;
@@ -5137,9 +5150,6 @@ function CF_lightFire(buildId) {
   fire.lit = !0;
   fire.age = 0;
   CF_applyFuelFromWood(!0);
-  fire.targetMain = 2.4 * profile.oxygen * fire.woodScale;
-  fire.targetEmber = 1.0 * fire.woodScale;
-  fire.intensity = 0.2;
   CF_progress.fireLit = !0;
   CF_progress.fireReady = !0;
   CF_save();
@@ -5151,15 +5161,26 @@ function CF_lightFire(buildId) {
       CF_audio.playStack &&
       CF_audio.playStack(fire.root.position, QT);
   } catch (e) {}
-  // soft camera nudge toward fire clearing
   try {
     if (eE && typeof eE.azimuth === "number") {
       eE.azimuth += (2.2 - eE.azimuth) * 0.35;
     }
   } catch (e) {}
   if (typeof CF_ensureBag === "function") CF_ensureBag();
-  if (typeof CF_setRestCta === "function") CF_setRestCta();
-  if (typeof CF_journalStart === "function") CF_journalStart(buildId);
+  if (!opts.instant && typeof CF_journalStart === "function")
+    CF_journalStart(buildId);
+  if (!opts.instant && typeof CF_startLighting === "function") {
+    fire.targetMain = 0;
+    fire.targetEmber = 0;
+    fire.intensity = 0;
+    CF_startLighting(fire);
+  } else {
+    fire.intensity = opts.instant ? 0.85 : 0.2;
+    fire.targetMain = 2.4 * profile.oxygen * fire.woodScale;
+    fire.targetEmber = 1.0 * fire.woodScale;
+    fire.lighting = null;
+    if (typeof CF_setRestCta === "function") CF_setRestCta();
+  }
 }
 function CF_updateWind(dt) {
   let t = performance.now() / 1000;
@@ -5191,54 +5212,66 @@ function CF_updateFire(dt) {
   let windMag = CF_updateWind(dt);
   let windEffect = windMag * profile.windCatch;
 
-  // Fuel burn: oxygen + wind fans burn; low wood dies out
+  let lighting =
+    fire.lighting &&
+    typeof CF_updateLighting === "function" &&
+    CF_updateLighting(fire, dt, windMag, profile);
+
   let wxMul =
     typeof CF_weatherFireMul === "function" ? CF_weatherFireMul() : 1;
-  let burn =
-    profile.burn *
-    (0.55 + profile.oxygen * 0.35) *
-    (0.85 + windEffect * 0.25) *
-    wxMul *
-    dt *
-    0.035;
-  // Rain / snow wet the fuel faster and damp intensity
-  if (typeof CF_rest !== "undefined" && CF_rest.wx) {
-    fire.fuel = Math.max(
-      0,
-      fire.fuel - CF_rest.wx.rain * dt * 0.04 - CF_rest.wx.snow * dt * 0.015
-    );
-  }
-  fire.fuel = Math.max(0, fire.fuel - burn);
-  if (fire.fuel <= 0.02) {
-    fire.intensity *= 0.96;
-    fire.targetMain *= 0.95;
-    fire.targetEmber *= 0.95;
-    if (fire.intensity < 0.04) {
-      fire.lit = !1;
-      fire.root.visible = !1;
-      CF_progress.fireLit = !1;
-      CF_stopSfx();
-      let how =
-        typeof CF_rest !== "undefined" && CF_rest.wx && CF_rest.wx.rain > 0.35
-          ? "rain_killed"
-          : "burned_out";
-      if (typeof CF_journalEnd === "function") CF_journalEnd(how);
-      if (typeof CF_exitRest === "function")
-        CF_exitRest({ stand: !0, keepStars: !1 });
-      CF_save();
-      return;
-    }
-  }
 
-  let fuelMul = Math.pow(Math.max(0.05, fire.fuel), 0.7);
-  let oxy = profile.oxygen * (0.75 + windEffect * 0.2);
-  let want =
-    fuelMul *
-    oxy *
-    fire.woodScale *
-    wxMul *
-    (0.75 + 0.25 * Math.sin(fire.age * 2));
-  fire.intensity += (want - fire.intensity) * Math.min(1, dt * 2.5);
+  if (lighting) {
+    if (typeof CF_rest !== "undefined" && CF_rest.wx) {
+      fire.fuel = Math.max(
+        0,
+        fire.fuel - CF_rest.wx.rain * dt * 0.02 - CF_rest.wx.snow * dt * 0.01
+      );
+    }
+  } else {
+    let burn =
+      profile.burn *
+      (0.55 + profile.oxygen * 0.35) *
+      (0.85 + windEffect * 0.25) *
+      wxMul *
+      dt *
+      0.035;
+    if (typeof CF_rest !== "undefined" && CF_rest.wx) {
+      fire.fuel = Math.max(
+        0,
+        fire.fuel - CF_rest.wx.rain * dt * 0.04 - CF_rest.wx.snow * dt * 0.015
+      );
+    }
+    fire.fuel = Math.max(0, fire.fuel - burn);
+    if (fire.fuel <= 0.02) {
+      fire.intensity *= 0.96;
+      fire.targetMain *= 0.95;
+      fire.targetEmber *= 0.95;
+      if (fire.intensity < 0.04) {
+        fire.lit = !1;
+        fire.root.visible = !1;
+        CF_progress.fireLit = !1;
+        CF_stopSfx();
+        let how =
+          typeof CF_rest !== "undefined" && CF_rest.wx && CF_rest.wx.rain > 0.35
+            ? "rain_killed"
+            : "burned_out";
+        if (typeof CF_journalEnd === "function") CF_journalEnd(how);
+        if (typeof CF_exitRest === "function")
+          CF_exitRest({ stand: !0, keepStars: !1 });
+        CF_save();
+        return;
+      }
+    }
+    let fuelMul = Math.pow(Math.max(0.05, fire.fuel), 0.7);
+    let oxy = profile.oxygen * (0.75 + windEffect * 0.2);
+    let want =
+      fuelMul *
+      oxy *
+      fire.woodScale *
+      wxMul *
+      (0.75 + 0.25 * Math.sin(fire.age * 2));
+    fire.intensity += (want - fire.intensity) * Math.min(1, dt * 2.5);
+  }
 
   let flicker =
     0.82 +
@@ -5361,7 +5394,7 @@ function CF_boot(e, t, n, r) {
   (async () => {
     if (CF_progress.stacks > 0) await CF_restorePile(e, t, n);
     if (CF_progress.fireLit)
-      CF_lightFire(CF_progress.fireBuild || "teepee");
+      CF_lightFire(CF_progress.fireBuild || "teepee", { instant: !0 });
     else if (CF_progress.fireReady) CF_showFirePrompt();
     e.spawnLog();
   })();
@@ -6908,6 +6941,7 @@ function CF_endedHowLabel(how) {
     {
       burned_out: "Burned out",
       rain_killed: "Rain smothered",
+      failed_light: "Failed to light",
       reset: "Reset",
       stood: "Left the fire",
       unknown: "Ended",
@@ -7149,6 +7183,236 @@ function CF_bindExtrasUI() {
 }
 
 // Astronomy already honors CF_rest._skyDate / CF_clockDate inside CF_buildAccurateStars.
+function CF_lightingDifficulty() {
+  let wx = typeof CF_rest !== "undefined" ? CF_rest.wx : null;
+  let w = typeof CF_rest !== "undefined" ? CF_rest.weather : null;
+  let kind = (wx && wx.kind) || "clear";
+  let rain = (wx && wx.rain) || 0;
+  let snow = (wx && wx.snow) || 0;
+  let wet = (wx && wx.wet) || 0;
+  let windMs = (wx && wx.windMs) || (w && w.wind_speed_10m) || 2;
+  let cover = (wx && wx.cover) || (w && w.cloud_cover) || 0;
+  // 0 = easy/dry, 1 = very hard
+  let d = 0.08;
+  if (kind === "clear") d = 0.05;
+  else if (kind === "cloudy") d = 0.18 + cover / 400;
+  else if (kind === "wind") d = 0.28 + Math.min(0.35, windMs / 40);
+  else if (kind === "fog") d = 0.4 + wet * 0.2;
+  else if (kind === "snow") d = 0.48 + snow * 0.35;
+  else if (kind === "rain") d = 0.55 + rain * 0.4 + wet * 0.15;
+  d += Math.min(0.25, windMs / 50);
+  // wood: more logs = more fuel to catch, slightly easier after first spark
+  let wood = CF_progress.woodQty || 4;
+  d -= (wood - 4) * 0.025;
+  // build oxygen helps catch; high windCatch makes gusts worse while lighting
+  let build = CF_BUILDS[CF_progress.fireBuild] || CF_BUILDS.teepee;
+  d -= (build.oxygen - 1) * 0.12;
+  d += (build.windCatch - 0.4) * 0.1;
+  d -= (1 - build.settle) * 0.05;
+  return Math.max(0.02, Math.min(0.95, d));
+}
+
+function CF_lightingLabel(phase, diff) {
+  if (phase === "strike") return "Striking…";
+  if (phase === "kindling")
+    return diff > 0.55
+      ? "Kindling sputters — blow to help"
+      : diff > 0.35
+        ? "Kindling catches slowly…"
+        : "Kindling catches…";
+  if (phase === "growing") return "Flame growing…";
+  if (phase === "fail") return "Fire failed — try again";
+  return "";
+}
+
+function CF_setLightingChip(text) {
+  let el = document.getElementById("cf-light-chip");
+  if (!el) return;
+  if (!text) {
+    el.classList.remove("is-visible");
+    el.textContent = "";
+    return;
+  }
+  el.textContent = text;
+  el.classList.add("is-visible");
+}
+
+function CF_startLighting(fire) {
+  let diff = CF_lightingDifficulty();
+  fire.lighting = {
+    phase: "strike",
+    t: 0,
+    diff,
+    progress: 0,
+    sputter: 0,
+    strikeDone: !1,
+    tries: 0,
+  };
+  fire.intensity = 0;
+  fire.targetMain = 0;
+  fire.targetEmber = 0;
+  CF_setLightingChip(CF_lightingLabel("strike", diff));
+  // Keep blow row useful: reopen panel cues via chip; ensure wind meter visible intent
+  if (diff > 0.45) {
+    let blow = document.getElementById("cf-blow");
+    if (blow) blow.classList.add("cf-blow-pulse");
+  }
+  // Surface blow control during hard lighting even if panel closed
+  if (diff > 0.4) {
+    let bar = document.getElementById("cf-rest-bar");
+    let existing = document.getElementById("cf-blow-lite");
+    if (!existing) {
+      existing = document.createElement("button");
+      existing.type = "button";
+      existing.id = "cf-blow-lite";
+      existing.className = "cf-rest-btn cf-blow-pulse";
+      existing.textContent = "Hold to blow";
+      existing.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        CF_wind.blow = 1;
+        CF_progress.windBlow = 1;
+        if (typeof CF_haptic === "function") CF_haptic([8, 40, 10]);
+      });
+      ["pointerup", "pointercancel", "pointerleave"].forEach((ev) =>
+        existing.addEventListener(ev, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          CF_wind.blow = 0;
+          CF_progress.windBlow = 0;
+        })
+      );
+      (bar || document.getElementById("cf-ui")).appendChild(existing);
+    }
+    existing.classList.remove("is-hidden");
+    existing.style.display = "";
+  }
+
+  if (typeof CF_haptic === "function") CF_haptic([6, 40, 18, 50, 30]);
+}
+
+function CF_finishLighting(fire, ok) {
+  let blow = document.getElementById("cf-blow");
+  if (blow) blow.classList.remove("cf-blow-pulse");
+  let lite = document.getElementById("cf-blow-lite");
+  if (lite) lite.remove();
+  if (!ok) {
+    fire.lighting = { phase: "fail", t: 0, diff: fire.lighting.diff };
+    CF_setLightingChip(CF_lightingLabel("fail", fire.lighting.diff));
+    fire.intensity *= 0.2;
+    setTimeout(() => {
+      if (!CF_fire || !CF_fire.lighting || CF_fire.lighting.phase !== "fail")
+        return;
+      fire.lit = !1;
+      fire.root.visible = !1;
+      fire.lighting = null;
+      CF_progress.fireLit = !1;
+      CF_stopSfx();
+      if (typeof CF_journalEnd === "function") CF_journalEnd("failed_light");
+      CF_setLightingChip("");
+      CF_setFireCta(!0);
+      CF_save();
+    }, 1600);
+    return;
+  }
+  let profile = fire.profile;
+  fire.lighting = null;
+  fire.targetMain = 2.4 * profile.oxygen * fire.woodScale;
+  fire.targetEmber = 1.0 * fire.woodScale;
+  CF_setLightingChip("");
+  if (typeof CF_haptic === "function") CF_haptic([10, 30, 20]);
+  if (typeof CF_setRestCta === "function") CF_setRestCta();
+}
+
+function CF_updateLighting(fire, dt, windMag, profile) {
+  let L = fire.lighting;
+  if (!L || !L.phase || L.phase === "fail") return !1;
+  L.t += dt;
+  let diff = L.diff;
+  let blow = CF_progress.windBlow > 0.5 || CF_wind.blow > 0.4;
+  let help = blow ? 0.55 + Math.min(0.35, windMag * 0.15) : 0;
+  // weather fighting the light
+  let wx = typeof CF_rest !== "undefined" ? CF_rest.wx : null;
+  let damp = wx ? wx.rain * 0.9 + wx.snow * 0.45 + wx.wet * 0.25 : 0;
+  let gustFight =
+    windMag * profile.windCatch * (blow ? 0.15 : 0.55) * (0.4 + diff);
+
+  if (L.phase === "strike") {
+    // bright spark flash
+    let pulse = Math.sin(L.t * 40) > 0.2 ? 1 : 0.15;
+    fire.intensity = 0.08 * pulse;
+    fire.targetEmber = 0.35 * pulse;
+    fire.targetMain = 0.15 * pulse;
+    if (L.t > 0.35 + diff * 0.25) {
+      L.phase = "kindling";
+      L.t = 0;
+      L.progress = 0.05 + (1 - diff) * 0.08;
+      CF_setLightingChip(CF_lightingLabel("kindling", diff));
+      if (typeof CF_haptic === "function") CF_haptic(8);
+    }
+    return !0;
+  }
+
+  if (L.phase === "kindling") {
+    // progress toward catch; sputter on hard weather
+    let catchRate =
+      (0.22 + profile.oxygen * 0.18 + (CF_progress.woodQty || 4) * 0.015) *
+      (1.15 - diff) *
+      (0.55 + help) *
+      dt;
+    catchRate -= damp * 0.35 * dt;
+    catchRate -= gustFight * 0.08 * dt;
+    L.progress += catchRate;
+    // random sputter
+    if (Math.random() < (0.02 + diff * 0.12 + damp * 0.08) * (blow ? 0.35 : 1)) {
+      L.sputter = 0.55 + Math.random() * 0.45;
+      L.progress -= 0.04 + diff * 0.06;
+      if (typeof CF_haptic === "function") CF_haptic(4);
+    }
+    L.sputter = Math.max(0, L.sputter - dt * 1.8);
+    let base = 0.06 + L.progress * 0.35;
+    fire.intensity = Math.max(0.02, base * (1 - L.sputter * 0.85));
+    fire.targetEmber = fire.intensity * 1.2;
+    fire.targetMain = fire.intensity * 0.7;
+    CF_setLightingChip(CF_lightingLabel("kindling", diff));
+    if (L.progress >= 0.72) {
+      L.phase = "growing";
+      L.t = 0;
+      CF_setLightingChip(CF_lightingLabel("growing", diff));
+      if (typeof CF_haptic === "function") CF_haptic([8, 25, 12]);
+    } else if (L.t > 14 + diff * 16 && L.progress < 0.35) {
+      // failed to catch
+      CF_finishLighting(fire, !1);
+    } else if (L.t > 22 + diff * 10 && L.progress < 0.72) {
+      CF_finishLighting(fire, !1);
+    }
+    return !0;
+  }
+
+  if (L.phase === "growing") {
+    let grow =
+      (0.35 + profile.oxygen * 0.25) * (1.05 - diff * 0.5) * (0.7 + help * 0.4);
+    grow -= damp * 0.25;
+    fire.intensity += (0.85 - fire.intensity) * Math.min(1, grow * dt);
+    fire.targetMain =
+      2.4 * profile.oxygen * fire.woodScale * Math.min(1, fire.intensity + 0.15);
+    fire.targetEmber = 1.0 * fire.woodScale * Math.min(1, fire.intensity + 0.1);
+    // late sputter possible in rain
+    if (damp > 0.3 && Math.random() < 0.03 * damp) {
+      fire.intensity *= 0.7;
+      L.sputter = 0.4;
+      if (typeof CF_haptic === "function") CF_haptic(5);
+    }
+    L.sputter = Math.max(0, L.sputter - dt * 1.5);
+    if (fire.intensity > 0.72 && L.t > 1.2 + diff * 1.5) {
+      CF_finishLighting(fire, !0);
+    } else if (L.t > 10 + diff * 8 && fire.intensity < 0.4) {
+      CF_finishLighting(fire, !1);
+    }
+    return !0;
+  }
+  return !1;
+}
 function wE() {
   requestAnimationFrame(wE);
   let e = performance.now(),
@@ -7181,6 +7445,7 @@ function wE() {
   oE.render();
 }
 wE();
+
 
 
 

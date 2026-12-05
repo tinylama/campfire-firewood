@@ -87,6 +87,7 @@ function CF_endedHowLabel(how) {
     {
       burned_out: "Burned out",
       rain_killed: "Rain smothered",
+      failed_light: "Failed to light",
       reset: "Reset",
       stood: "Left the fire",
       unknown: "Ended",

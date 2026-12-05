@@ -8,12 +8,16 @@ const bundlePath = path.join(root, "public/assets/index.js");
 const stagePath = path.join(__dirname, "cf-stage2-save.js");
 const restPath = path.join(__dirname, "cf-rest-modes.js");
 const extrasPath = path.join(__dirname, "cf-extras.js");
+const lightingPath = path.join(__dirname, "cf-lighting.js");
 
 let s = fs.readFileSync(bundlePath, "utf8");
 let stage2 = fs.readFileSync(stagePath, "utf8").replace(/^\/\*[\s\S]*?\*\/\n/, "");
 let rest = fs.readFileSync(restPath, "utf8").replace(/^\/\*[\s\S]*?\*\/\n/, "");
 let extras = fs.readFileSync(extrasPath, "utf8").replace(/^\/\*[\s\S]*?\*\/\n/, "");
-// Rest + extras must load before wE() starts the frame loop.
+let lighting = fs
+  .readFileSync(lightingPath, "utf8")
+  .replace(/^\/\*[\s\S]*?\*\/\n/, "");
+// Rest + extras + lighting must load before wE() starts the frame loop.
 const weIdx = stage2.indexOf("function wE()");
 if (weIdx < 0) {
   console.error("function wE() missing from stage2");
@@ -24,6 +28,8 @@ const stage =
   rest.trim() +
   "\n" +
   extras.trim() +
+  "\n" +
+  lighting.trim() +
   "\n" +
   stage2.slice(weIdx);
 
