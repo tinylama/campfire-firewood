@@ -497,6 +497,7 @@ window.CF_api = {
   getFxAmb: () => CF_fxAmb,
   getClock: () => (typeof CF_clock !== "undefined" ? CF_clock : null),
   getMilestones: () => CF_milestones,
+  firePos: () => (typeof CF_firePos === "function" ? CF_firePos() : null),
   haptic: (...a) => (typeof CF_haptic === "function" ? CF_haptic(...a) : null),
   ensureStream: () =>
     typeof CF_ensureStream === "function" ? CF_ensureStream() : null,
