@@ -20,6 +20,10 @@ const replacements = [
     "case yT.STACKING:this.pile.update(),this.pile.isAnimating||(CF_onStackComplete(this),this.spawnLog());break}",
   ],
   [
+    "this.pile.startStacking(e,e=>{e.physicsEntry&&=(this.physics.removeBody(e.physicsEntry),null)},()=>{})}",
+    "this.pile.startStacking(e,e=>{e.physicsEntry&&=(this.physics.removeBody(e.physicsEntry),null)},()=>{CF_onStackComplete(this)})}",
+  ],
+  [
     "xE.materials=t,bE(t),xE.spawnLog(),vE.audio=yE,yE.playBg();",
     "xE.materials=t,bE(t),vE.audio=yE,yE.playBg(),CF_boot(xE,vE,t,yE);",
   ],

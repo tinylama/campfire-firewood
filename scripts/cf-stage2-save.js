@@ -66,55 +66,77 @@ function CF_resetSave() {
   } catch (e) {}
   location.reload();
 }
+function CF_setFireCta(show) {
+  let e = document.getElementById("fire-action");
+  if (!e) return;
+  if (show) {
+    e.classList.add("is-visible");
+    e.setAttribute("aria-hidden", "false");
+    e.tabIndex = 0;
+  } else {
+    e.classList.remove("is-visible");
+    e.setAttribute("aria-hidden", "true");
+    e.tabIndex = -1;
+  }
+}
+function CF_syncTimeButtons() {
+  let e = CF_progress.timeMode || "auto";
+  document.querySelectorAll(".cf-time-btn").forEach((t) => {
+    let n = t.getAttribute("data-time") || "auto";
+    t.setAttribute("aria-pressed", n === e ? "true" : "false");
+  });
+}
 function CF_syncHUD() {
   let e = document.getElementById("cf-progress");
   if (e) {
     e.textContent = CF_progress.fireLit
       ? "Campfire lit"
-      : CF_progress.stacks > 0
-        ? "Stacked " + CF_progress.stacks + " · cuts " + CF_progress.cuts
-        : CF_progress.cuts > 0
-          ? "Cuts " + CF_progress.cuts
-          : "Split wood to begin";
+      : CF_progress.fireReady && !CF_progress.fireLit
+        ? "Wood stacked · light the campfire"
+        : CF_progress.stacks > 0
+          ? "Stacked " + CF_progress.stacks + " · cuts " + CF_progress.cuts
+          : CF_progress.cuts > 0
+            ? "Cuts " + CF_progress.cuts
+            : "Split wood to begin";
   }
-  let t = document.getElementById("fire-action");
-  if (t) {
-    if (CF_progress.fireReady && !CF_progress.fireLit) {
-      t.hidden = !1;
-      t.classList.add("visible");
-    } else {
-      t.classList.remove("visible");
-      t.hidden = !0;
-    }
-  }
+  CF_syncTimeButtons();
+  CF_setFireCta(!!(CF_progress.fireReady && !CF_progress.fireLit));
+}
+function CF_tap(el, fn) {
+  if (!el) return;
+  let last = 0;
+  let run = (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (ev.type === "pointerup" && ev.button != null && ev.button !== 0) return;
+    let now = Date.now();
+    if (now - last < 350) return;
+    last = now;
+    fn(ev);
+  };
+  el.addEventListener("pointerup", run);
+  el.addEventListener("click", run);
 }
 function CF_bindUI() {
-  let e = document.getElementById("fire-action");
-  e &&
-    e.addEventListener("click", (n) => {
-      n.preventDefault();
-      n.stopPropagation();
-      CF_lightFire();
-    });
-  let t = document.getElementById("cf-reset");
-  t &&
-    t.addEventListener("click", (n) => {
-      n.preventDefault();
-      n.stopPropagation();
-      if (confirm("Reset firewood progress?")) CF_resetSave();
-    });
-  let r = document.getElementById("cf-time");
-  if (r) {
-    r.value = CF_progress.timeMode || "auto";
-    r.addEventListener("change", () => {
-      CF_progress.timeMode = r.value === "auto" ? null : r.value;
+  CF_tap(document.getElementById("fire-action"), () => CF_lightFire());
+  CF_tap(document.getElementById("cf-reset"), () => {
+    if (window.confirm("Reset firewood progress?")) CF_resetSave();
+  });
+  document.querySelectorAll(".cf-time-btn").forEach((btn) => {
+    CF_tap(btn, () => {
+      let mode = btn.getAttribute("data-time") || "auto";
+      CF_progress.timeMode = mode === "auto" ? null : mode;
+      CF_syncTimeButtons();
       CF_save();
     });
-  }
+  });
+  CF_syncTimeButtons();
 }
 function CF_state() {
+  // Prefer explicit UI/save choice over a sticky ?time= query once the user picks a mode.
   let e =
-    new URLSearchParams(location.search).get("time") || CF_progress.timeMode;
+    CF_progress.timeMode ||
+    new URLSearchParams(location.search).get("time");
   if (e === "night")
     return { day: 0, night: 1, twilight: 0, needsHeadlamp: !0 };
   if (e === "dusk")
@@ -147,21 +169,31 @@ function CF_onSplit() {
 }
 function CF_onStackComplete(e) {
   if (CF_restoring) return;
-  CF_game = e;
+  if (CF_progress._stackGate) return;
+  CF_progress._stackGate = !0;
+  CF_game = e || CF_game;
   let t =
-    (e.pile && e.pile.settledPieces && e.pile.settledPieces.length) || 0;
+    (CF_game &&
+      CF_game.pile &&
+      CF_game.pile.settledPieces &&
+      CF_game.pile.settledPieces.length) ||
+    0;
   CF_progress.stacks++;
   CF_progress.stackPieces = Math.max(CF_progress.stackPieces, t);
   CF_progress.fireReady = !0;
   CF_save();
   CF_showFirePrompt();
+  // Allow a later stack cycle to count again after the next log finishes splitting.
+  setTimeout(() => {
+    CF_progress._stackGate = !1;
+  }, 800);
 }
 function CF_showFirePrompt() {
   if (CF_progress.fireLit) return;
-  let e = document.getElementById("fire-action");
-  e &&
-    ((e.hidden = !1),
-    requestAnimationFrame(() => e.classList.add("visible")));
+  CF_progress.fireReady = !0;
+  CF_setFireCta(!0);
+  let e = document.getElementById("cf-progress");
+  e && (e.textContent = "Wood stacked · light the campfire");
   let t = document.getElementById("hint-overlay");
   if (t && !t.classList.contains("fade-out")) {
     let n = t.querySelector(".hint-action");
@@ -286,12 +318,7 @@ function CF_lightFire() {
       CF_audio.playStack &&
       CF_audio.playStack(e.root.position, QT);
   } catch (t) {}
-  let t = document.getElementById("fire-action");
-  t &&
-    (t.classList.remove("visible"),
-    setTimeout(() => {
-      t.hidden = !0;
-    }, 400));
+  CF_setFireCta(!1);
 }
 function CF_updateFire(e) {
   let t = CF_fire;
@@ -361,10 +388,15 @@ function CF_boot(e, t, n, r) {
   CF_mats = n;
   CF_audio = r;
   CF_load();
+  let i = new URLSearchParams(location.search);
+  // Seed timeMode from URL only when save has no preference yet.
+  if (!CF_progress.timeMode && i.get("time")) {
+    let a = i.get("time");
+    if (a === "day" || a === "dusk" || a === "night") CF_progress.timeMode = a;
+  }
   CF_bindUI();
   CF_syncHUD();
   CF_buildFire();
-  let i = new URLSearchParams(location.search);
   if (i.get("fire") === "1") {
     CF_progress.fireReady = !0;
     CF_progress.stacks = Math.max(1, CF_progress.stacks);

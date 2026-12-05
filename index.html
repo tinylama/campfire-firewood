@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta
       name="viewport"
-      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
     <meta
       name="description"
@@ -22,7 +22,7 @@
     <link rel="stylesheet" crossorigin href="/assets/index.css" />
   </head>
   <body>
-    <!-- Bottom overlays (App Store + credits) intentionally omitted for Campfire stage 1 -->
+    <!-- Bottom overlays (App Store + credits) intentionally omitted for Campfire -->
     <div id="loading">
       <div class="loading-inner">
         <div class="loading-text">Loading assets…</div>
@@ -39,26 +39,28 @@
         <div class="hint-line hint-action">Click to split</div>
       </div>
     </div>
-    <div id="cf-hud" class="cf-hud" aria-live="polite">
-      <div id="cf-progress" class="cf-progress">Split wood to begin</div>
-      <label class="cf-time-label" for="cf-time">Light</label>
-      <select id="cf-time" class="cf-time" aria-label="Time of day">
-        <option value="auto">Auto</option>
-        <option value="day">Day</option>
-        <option value="dusk">Dusk</option>
-        <option value="night">Night</option>
-      </select>
-      <button type="button" id="cf-reset" class="cf-reset">Reset</button>
+
+    <div id="cf-ui" class="cf-ui">
+      <div id="cf-hud" class="cf-hud" aria-live="polite">
+        <div id="cf-progress" class="cf-chip cf-progress">Split wood to begin</div>
+        <div class="cf-chip cf-controls" role="group" aria-label="Scene controls">
+          <button type="button" class="cf-time-btn" data-time="auto" aria-pressed="true">Auto</button>
+          <button type="button" class="cf-time-btn" data-time="day" aria-pressed="false">Day</button>
+          <button type="button" class="cf-time-btn" data-time="dusk" aria-pressed="false">Dusk</button>
+          <button type="button" class="cf-time-btn" data-time="night" aria-pressed="false">Night</button>
+          <button type="button" id="cf-reset" class="cf-reset">Reset</button>
+        </div>
+      </div>
+      <button
+        type="button"
+        id="fire-action"
+        class="fire-action"
+        aria-hidden="true"
+        tabindex="-1"
+      >
+        <span class="fire-action-star" aria-hidden="true">&#10022;</span>
+        Light campfire
+      </button>
     </div>
-    <button
-      type="button"
-      id="fire-action"
-      class="fire-action"
-      hidden
-      aria-label="Light campfire"
-    >
-      <span class="fire-action-star" aria-hidden="true">&#10022;</span>
-      Light campfire
-    </button>
   </body>
 </html>
