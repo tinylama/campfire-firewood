@@ -228,18 +228,20 @@ function CF_syncHUD() {
 }
 function CF_tap(el, fn) {
   if (!el) return;
+  if (el.dataset.cfTapBound === "1") return;
+  el.dataset.cfTapBound = "1";
   let last = 0;
   let run = (ev) => {
     ev.preventDefault();
     ev.stopPropagation();
-    if (ev.type === "pointerup" && ev.button != null && ev.button !== 0) return;
+    if (ev.button != null && ev.button !== 0) return;
     let now = Date.now();
-    if (now - last < 350) return;
+    if (now - last < 400) return;
     last = now;
     fn(ev);
   };
-  el.addEventListener("pointerup", run);
-  el.addEventListener("click", run);
+  // pointerup only — click+pointerup double-fires on many mobile browsers
+  el.addEventListener("pointerup", run, { passive: !1 });
 }
 function CF_bindUI() {
   CF_tap(document.getElementById("fire-action"), () => CF_openFirePanel());
