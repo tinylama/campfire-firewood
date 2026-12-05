@@ -17,6 +17,9 @@ var CF_rest = {
   parallax: { x: 0, y: 0 },
   fromMode: null,
   nightForce: 0,
+  nightForceWant: 0,
+  sitClear: 1,
+  approachAz: null,
 };
 
 var CF_STAR_CATALOG = [
@@ -592,15 +595,105 @@ function CF_restoreCam(s) {
   eE.azimuthVelocity = 0;
 }
 
+/** Log footprints in fire-local XZ (from CF_layoutLogs). */
+function CF_logFoots() {
+  let foots = [];
+  if (CF_fire && CF_fire.logs) {
+    for (let m of CF_fire.logs) {
+      if (m.userData && m.userData.cfFoot) foots.push(m.userData.cfFoot);
+      else if (m.position)
+        foots.push({
+          x: m.position.x,
+          z: m.position.z,
+          r: 0.045,
+        });
+    }
+  }
+  return foots;
+}
+/** Distance from point to segment in XZ, minus radius. */
+function CF_segClearXZ(px, pz, ax, az, bx, bz, r) {
+  let abx = bx - ax,
+    abz = bz - az;
+  let apx = px - ax,
+    apz = pz - az;
+  let ab2 = abx * abx + abz * abz || 1e-8;
+  let t = Math.max(0, Math.min(1, (apx * abx + apz * abz) / ab2));
+  let dx = px - (ax + abx * t),
+    dz = pz - (az + abz * t);
+  return Math.sqrt(dx * dx + dz * dz) - (r || 0);
+}
+/**
+ * How clear is the camera→fire sightline of log clutter?
+ * Returns min clearance (positive = open, negative = overlapping logs).
+ */
+function CF_approachClearance(camX, camZ, fireX, fireZ, foots) {
+  if (!foots || !foots.length) return 1;
+  let minC = Infinity;
+  for (let f of foots) {
+    let c = CF_segClearXZ(
+      fireX + f.x,
+      fireZ + f.z,
+      camX,
+      camZ,
+      fireX,
+      fireZ,
+      (f.r || 0.04) + 0.02
+    );
+    if (c < minC) minC = c;
+  }
+  return minC === Infinity ? 1 : minC;
+}
+/**
+ * Sit close to the fire only when the approach sightline is free of logs.
+ * Otherwise pick a clearer azimuth and/or sit farther back.
+ */
 function CF_sitPose() {
   let fp = CF_firePos();
-  // Camera orbits target with x=sin(az)*r, z=cos(az)*r. Aim ~east of fire.
+  let foots = CF_logFoots();
+  let fireAng = (255 * Math.PI) / 180;
+  let preferClose = 0.62;
+  let maxFar = 1.35;
+  let needClear = 0.06;
+  let best = {
+    az: fireAng + 0.95,
+    radius: preferClose,
+    clear: -1,
+  };
+  // Sample approach angles around the clearing; keep fire as orbit target.
+  for (let i = 0; i < 20; i++) {
+    let az = fireAng + 0.35 + (i / 20) * Math.PI * 1.8;
+    for (let ri = 0; ri < 5; ri++) {
+      let radius = preferClose + ri * 0.14;
+      if (radius > maxFar) break;
+      let camX = fp.x + Math.sin(az) * radius;
+      let camZ = fp.z + Math.cos(az) * radius;
+      let clear = CF_approachClearance(camX, camZ, fp.x, fp.z, foots);
+      // Prefer close when clear; otherwise require clearance then nearer radius
+      let score = clear * 2.2 - Math.abs(radius - preferClose) * 0.35;
+      if (clear < needClear) score -= (needClear - clear) * 8;
+      if (clear >= needClear && radius <= preferClose + 0.05) score += 1.5;
+      if (score > best.clear) {
+        best = { az, radius, clear: score, rawClear: clear };
+      }
+    }
+  }
+  // Torch / top-fire: vertical trunk — allow close sit above pocket
+  if (CF_fire && CF_fire.buildId === "torch") {
+    best.radius = Math.min(best.radius, 0.78);
+  }
+  // If still blocked, force farther
+  if (best.rawClear != null && best.rawClear < needClear) {
+    best.radius = Math.min(maxFar, best.radius + 0.25);
+  }
+  CF_rest.sitClear = best.rawClear != null ? best.rawClear : 1;
+  CF_rest.approachAz = best.az;
   return {
     target: new z(fp.x, cd + 0.28, fp.z),
-    radius: 0.72,
-    height: cd + 0.5,
-    azimuth: (255 * Math.PI) / 180 + 0.95,
-    pitchAngle: -0.06,
+    radius: best.radius,
+    height: cd + 0.42 + Math.max(0, best.radius - preferClose) * 0.15,
+    azimuth: best.az,
+    pitchAngle: best.radius > 0.9 ? -0.02 : -0.06,
   };
 }
 
@@ -608,15 +701,22 @@ function CF_sleepPose() {
   let bag = CF_ensureBag();
   let fp = CF_firePos();
   let p = bag.position;
+  let foots = CF_logFoots();
+  let az = Math.atan2(p.x - fp.x, p.z - fp.z) + Math.PI * 0.15;
+  let radius = 0.48;
+  let camX = p.x * 0.55 + fp.x * 0.45 + Math.sin(az) * radius;
+  let camZ = p.z * 0.55 + fp.z * 0.45 + Math.cos(az) * radius;
+  let clear = CF_approachClearance(camX, camZ, fp.x, fp.z, foots);
+  if (clear < 0.05) radius = Math.min(0.95, radius + 0.28);
   return {
     target: new z(
       p.x * 0.4 + fp.x * 0.6,
       cd + 0.18,
       p.z * 0.4 + fp.z * 0.6
     ),
-    radius: 0.42,
+    radius,
     height: cd + 0.2,
-    azimuth: Math.atan2(p.x - fp.x, p.z - fp.z) + Math.PI * 0.15,
+    azimuth: az,
     pitchAngle: 0.1,
   };
 }
@@ -1097,9 +1197,25 @@ function CF_goZone(zone) {
           ? "stargaze"
           : null;
   CF_rest.want = zone === "explore" ? 0 : 1;
-  CF_rest.nightForce =
+  // Soft night ramp target — actual nightForce lerps in CF_updateZones
+  CF_rest.nightForceWant =
     zone === "sleep" || zone === "sky" ? 1 : zone === "fire" ? 0.3 : 0;
   CF_setRestAudio(CF_rest.mode);
+  // Longer ambience crossfade on zone change
+  if (typeof CF_fxAmb !== "undefined" && CF_fxAmb && CF_fxAmb.master) {
+    try {
+      let ctx = CF_fxAmb.ctx;
+      if (ctx) {
+        let t = ctx.currentTime;
+        let g = CF_fxAmb.master.gain;
+        let cur = g.value;
+        g.cancelScheduledValues(t);
+        g.setValueAtTime(cur, t);
+        g.linearRampToValueAtTime(Math.max(0.02, cur * 0.55), t + 0.18);
+        g.linearRampToValueAtTime(cur, t + 0.85);
+      }
+    } catch (e) {}
+  }
   if (zone === "fire" || zone === "sleep" || zone === "sky") {
     CF_ensureBag().visible = !0;
   } else if (CF_rest.bag) {
@@ -1128,13 +1244,21 @@ function CF_goZone(zone) {
 }
 
 function CF_updateZones(dt) {
+  // Ease night force toward zone target (sleep/sky darken smoothly)
+  let wantNF =
+    CF_rest.nightForceWant != null
+      ? CF_rest.nightForceWant
+      : CF_rest.nightForce || 0;
+  CF_rest.nightForce += (wantNF - CF_rest.nightForce) * Math.min(1, dt * 0.85);
+
   if (CF_rest.zoneBlend < 1) {
-    CF_rest.zoneBlend = Math.min(1, CF_rest.zoneBlend + dt * 1.35);
+    // ~1.8–2.2s zone camera ease (was ~0.75s) — continuous, not a hard cut
+    CF_rest.zoneBlend = Math.min(1, CF_rest.zoneBlend + dt * 0.52);
     let a = CF_poseForZone(CF_rest.zoneFrom);
     let b = CF_poseForZone(CF_rest.zone);
     let t = CF_rest.zoneBlend;
-    // smoothstep
-    t = t * t * (3 - 2 * t);
+    // smootherstep for gentler ease-in/out
+    t = t * t * t * (t * (t * 6 - 15) + 10);
     if (eE && a && b) {
       if (eE.target.lerpVectors) eE.target.lerpVectors(a.target, b.target, t);
       else {
@@ -1152,7 +1276,7 @@ function CF_updateZones(dt) {
     }
     if (CF_rest.zoneBlend >= 1) CF_rest.transitioning = !1;
   } else if (CF_rest.zone !== "explore") {
-    CF_applyPose(CF_poseForZone(CF_rest.zone), Math.min(1, dt * 3));
+    CF_applyPose(CF_poseForZone(CF_rest.zone), Math.min(1, dt * 1.6));
   }
   CF_rest.blend = CF_rest.zone === "explore" ? 0 : CF_rest.zoneBlend;
 }
@@ -1177,7 +1301,7 @@ function CF_exitRest(opts) {
   else {
     CF_rest.mode = null;
     CF_rest.want = 0;
-    CF_rest.nightForce = 0;
+    CF_rest.nightForceWant = 0;
     CF_setRestAudio(null);
     CF_setRestCta();
   }

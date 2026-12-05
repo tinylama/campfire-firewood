@@ -260,29 +260,36 @@ function CF_updateAmbience(dt) {
     (kind === "snow" ? 0.04 : 0) -
     (kind === "fog" ? 0.03 : 0);
   forest = Math.max(0.02, forest);
-  CF_fxAmb.forestGain.gain.linearRampToValueAtTime(forest, t + 0.4);
+  // Longer crossfades so weather/zone shifts don't pop
+  let fade = 1.15;
+  let zone =
+    typeof CF_rest !== "undefined" && CF_rest.zone ? CF_rest.zone : "explore";
+  CF_fxAmb.forestGain.gain.linearRampToValueAtTime(forest, t + fade);
   CF_fxAmb.forestFilter.frequency.linearRampToValueAtTime(
     kind === "wind" ? 900 : 1200 + st.day * 400,
-    t + 0.4
+    t + fade
   );
   // wind layer tracks weather wind
   let windVol = Math.min(
     0.28,
     ((wx.windMs || 2) / 18) * 0.22 + (kind === "wind" ? 0.1 : 0)
   );
-  CF_fxAmb.windGain.gain.linearRampToValueAtTime(windVol, t + 0.35);
+  if (zone === "sleep") windVol *= 0.7;
+  if (zone === "sky") windVol *= 0.85;
+  CF_fxAmb.windGain.gain.linearRampToValueAtTime(windVol, t + fade * 0.9);
   CF_fxAmb.windFilter.frequency.value = 350 + (wx.windMs || 2) * 40;
-  // stream: always present, a bit louder when wet/rain
+  // stream: always present, a bit louder when wet/rain; softer when sitting close
   let stream =
     0.06 +
     (kind === "rain" ? 0.05 : 0) +
     (kind === "fog" ? 0.02 : 0) +
-    (typeof CF_rest !== "undefined" && CF_rest.zone === "sleep" ? 0.03 : 0);
-  CF_fxAmb.streamGain.gain.linearRampToValueAtTime(stream, t + 0.4);
+    (zone === "sleep" ? 0.04 : zone === "fire" ? -0.015 : 0);
+  stream = Math.max(0.03, stream);
+  CF_fxAmb.streamGain.gain.linearRampToValueAtTime(stream, t + fade);
   // night soft bed
   CF_fxAmb.nightGain.gain.linearRampToValueAtTime(
     st.night * 0.035 * (kind === "clear" || kind === "cloudy" ? 1 : 0.4),
-    t + 0.5
+    t + fade
   );
   // birds by day in fair weather
   CF_fxAmb.birdTimer -= dt;
@@ -328,21 +335,34 @@ function CF_ensureStream() {
   }
   // Deeper translucent water + brighter highlight ribbon
   let waterMat = new ti({
-    color: 0x2f6a7a,
+    color: 0x2a6574,
     transparent: !0,
-    opacity: 0.58,
+    opacity: 0.62,
     depthWrite: !1,
   });
   let water = new pi(new Ta(4.2, 0.48), waterMat);
   water.rotation.x = -Math.PI / 2;
   water.position.y = cd + 0.018;
   g.add(water);
+  // Second depth tint for more realistic water body
+  let depth = new pi(
+    new Ta(3.9, 0.32),
+    new ti({
+      color: 0x163843,
+      transparent: !0,
+      opacity: 0.28,
+      depthWrite: !1,
+    })
+  );
+  depth.rotation.x = -Math.PI / 2;
+  depth.position.y = cd + 0.014;
+  g.add(depth);
   let gloss = new pi(
     new Ta(3.6, 0.12),
     new ti({
-      color: 0xa8d8e8,
+      color: 0xb6e4f2,
       transparent: !0,
-      opacity: 0.22,
+      opacity: 0.24,
       depthWrite: !1,
       blending: 2,
     })
@@ -499,6 +519,12 @@ window.CF_api = {
   getClock: () => (typeof CF_clock !== "undefined" ? CF_clock : null),
   getMilestones: () => CF_milestones,
   firePos: () => (typeof CF_firePos === "function" ? CF_firePos() : null),
+  sitClear: () =>
+    typeof CF_rest !== "undefined" && CF_rest.sitClear != null
+      ? CF_rest.sitClear
+      : null,
+  approachAz: () =>
+    typeof CF_rest !== "undefined" ? CF_rest.approachAz : null,
   haptic: (...a) => (typeof CF_haptic === "function" ? CF_haptic(...a) : null),
   ensureStream: () =>
     typeof CF_ensureStream === "function" ? CF_ensureStream() : null,

@@ -204,19 +204,31 @@ function CF_updateClock(dt) {
     rate = forced ? 0 : 1 / 360;
   }
   if (forced === "day") {
-    CF_clock.hour = 12;
+    CF_clock.hourTarget = 12;
     rate = 0;
   } else if (forced === "dusk") {
-    CF_clock.hour = 18.5;
+    CF_clock.hourTarget = 18.5;
     rate = 0;
   } else if (forced === "night") {
-    CF_clock.hour = 22;
+    CF_clock.hourTarget = 22;
     rate = 0;
+  } else {
+    CF_clock.hourTarget = null;
   }
   if (rate > 0) {
     CF_ensureClockHour();
     CF_clock.hour = (CF_clock.hour + rate * dt) % 24;
     CF_clock.advancing = !0;
+  } else if (forced && CF_clock.hourTarget != null) {
+    // Soft hour ease instead of snapping day↔dusk↔night
+    CF_ensureClockHour();
+    let target = CF_clock.hourTarget;
+    let h = CF_clock.hour;
+    let d = target - h;
+    if (d > 12) d -= 24;
+    if (d < -12) d += 24;
+    CF_clock.hour = (h + d * Math.min(1, dt * 0.65) + 24) % 24;
+    CF_clock.advancing = Math.abs(d) > 0.05;
   } else {
     CF_clock.advancing = !1;
   }

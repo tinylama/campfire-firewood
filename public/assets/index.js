@@ -4695,7 +4695,8 @@ function CF_bindUI() {
   CF_syncWoodLabel();
   if (typeof CF_bindRestUI === "function") CF_bindRestUI();
 }
-function CF_state() {
+var CF_skySmooth = null;
+function CF_stateRaw() {
   let e =
     CF_progress.timeMode ||
     new URLSearchParams(location.search).get("time");
@@ -4710,7 +4711,11 @@ function CF_state() {
     base = { day: 0.35, night: 0.65, twilight: 0.9, needsHeadlamp: !0 };
   else if (e === "day")
     base = { day: 1, night: 0, twilight: 0, needsHeadlamp: !1 };
-  else if (typeof CF_stateFromHour === "function" && CF_clock && CF_clock.hour != null)
+  else if (
+    typeof CF_stateFromHour === "function" &&
+    CF_clock &&
+    CF_clock.hour != null
+  )
     base = CF_stateFromHour(CF_clock.hour);
   else {
     let t = new Date(),
@@ -4730,6 +4735,40 @@ function CF_state() {
     base.needsHeadlamp = base.needsHeadlamp || force > 0.45;
   }
   return base;
+}
+function CF_updateSkySmooth(dt) {
+  let raw = CF_stateRaw();
+  if (!CF_skySmooth) {
+    CF_skySmooth = {
+      day: raw.day,
+      night: raw.night,
+      twilight: raw.twilight,
+    };
+    return;
+  }
+  // ~1.6s settle on time-button flips; a bit faster during zone moves
+  let speed =
+    typeof CF_rest !== "undefined" && CF_rest.transitioning ? 1.4 : 0.95;
+  let k = Math.min(1, (dt || 0.016) * speed);
+  CF_skySmooth.day += (raw.day - CF_skySmooth.day) * k;
+  CF_skySmooth.night += (raw.night - CF_skySmooth.night) * k;
+  CF_skySmooth.twilight += (raw.twilight - CF_skySmooth.twilight) * k;
+}
+/** Smoothed sky factors — day/dusk/night and zone nightForce ramp continuously. */
+function CF_state() {
+  let raw = CF_stateRaw();
+  if (!CF_skySmooth) {
+    return raw;
+  }
+  return {
+    day: CF_skySmooth.day,
+    night: CF_skySmooth.night,
+    twilight: CF_skySmooth.twilight,
+    needsHeadlamp:
+      raw.needsHeadlamp ||
+      CF_skySmooth.night > 0.35 ||
+      CF_skySmooth.twilight > 0.55,
+  };
 }
 function CF_mix(e, t, n) {
   return {
@@ -5218,6 +5257,37 @@ function CF_buildFire(buildId) {
   emberBed.frustumCulled = !1;
   root.add(emberBed);
 
+  // Soft ash / scorched earth ring under the build — grounds the fire visually
+  let ashR = Math.max(bedR * 1.55, clearR * 2.1 + 0.12);
+  let ash = new pi(
+    new Ta(ashR, ashR),
+    new ti({
+      color: 0x1a120c,
+      transparent: !0,
+      opacity: 0.55,
+      depthWrite: !1,
+    })
+  );
+  ash.rotation.x = -Math.PI / 2;
+  ash.position.set(fox, 0.012, foz);
+  ash.frustumCulled = !1;
+  root.add(ash);
+  // Warm ground bounce disc (subtle atmosphere)
+  let bounce = new pi(
+    new Ta(ashR * 1.8, ashR * 1.8),
+    new ti({
+      color: 0xff6a28,
+      transparent: !0,
+      opacity: 0.08,
+      depthWrite: !1,
+      blending: 2,
+    })
+  );
+  bounce.rotation.x = -Math.PI / 2;
+  bounce.position.set(fox, 0.008, foz);
+  bounce.frustumCulled = !1;
+  root.add(bounce);
+
   let flameMat = CF_makeFlameMat();
   let coreMat = CF_makeFlameMat("rgba(255,255,240,0.35)");
   let flames = [];
@@ -5319,6 +5389,8 @@ function CF_buildFire(buildId) {
     sparks,
     sparkArr,
     haze,
+    ash,
+    bounce,
     logs,
     fireOffset: { x: fox, y: fireOff.y, z: foz },
     fireClearR: clearR,
@@ -5618,6 +5690,10 @@ function CF_updateFire(dt) {
         0.12 * Math.sin(n * 9 + f.phase)
     );
   }
+  if (fire.bounce && fire.bounce.material) {
+    fire.bounce.material.opacity =
+      0.04 + fire.intensity * 0.12 * (0.4 + (1 - (CF_state().day || 0)) * 0.6);
+  }
   if (fire.haze) {
     fire.haze.position.x = leanX * 1.4;
     fire.haze.position.z = leanZ * 1.4;
@@ -5774,8 +5850,9 @@ function CF_tick() {
     b *= 0.15;
     x *= 0.15;
   }
-  CF_head.spot.intensity += (b - CF_head.spot.intensity) * 0.1;
-  CF_head.fill.intensity += (x - CF_head.fill.intensity) * 0.1;
+  // Soft headlamp ramp with sky — avoids pops on day/dusk/night flips
+  CF_head.spot.intensity += (b - CF_head.spot.intensity) * 0.055;
+  CF_head.fill.intensity += (x - CF_head.fill.intensity) * 0.055;
   CF_head.spot.visible = CF_head.spot.intensity > 0.02;
   CF_head.fill.visible = CF_head.fill.intensity > 0.02;
   let S = new z();
@@ -5803,6 +5880,9 @@ var CF_rest = {
   parallax: { x: 0, y: 0 },
   fromMode: null,
   nightForce: 0,
+  nightForceWant: 0,
+  sitClear: 1,
+  approachAz: null,
 };
 
 var CF_STAR_CATALOG = [
@@ -6378,15 +6458,105 @@ function CF_restoreCam(s) {
   eE.azimuthVelocity = 0;
 }
 
+/** Log footprints in fire-local XZ (from CF_layoutLogs). */
+function CF_logFoots() {
+  let foots = [];
+  if (CF_fire && CF_fire.logs) {
+    for (let m of CF_fire.logs) {
+      if (m.userData && m.userData.cfFoot) foots.push(m.userData.cfFoot);
+      else if (m.position)
+        foots.push({
+          x: m.position.x,
+          z: m.position.z,
+          r: 0.045,
+        });
+    }
+  }
+  return foots;
+}
+/** Distance from point to segment in XZ, minus radius. */
+function CF_segClearXZ(px, pz, ax, az, bx, bz, r) {
+  let abx = bx - ax,
+    abz = bz - az;
+  let apx = px - ax,
+    apz = pz - az;
+  let ab2 = abx * abx + abz * abz || 1e-8;
+  let t = Math.max(0, Math.min(1, (apx * abx + apz * abz) / ab2));
+  let dx = px - (ax + abx * t),
+    dz = pz - (az + abz * t);
+  return Math.sqrt(dx * dx + dz * dz) - (r || 0);
+}
+/**
+ * How clear is the camera→fire sightline of log clutter?
+ * Returns min clearance (positive = open, negative = overlapping logs).
+ */
+function CF_approachClearance(camX, camZ, fireX, fireZ, foots) {
+  if (!foots || !foots.length) return 1;
+  let minC = Infinity;
+  for (let f of foots) {
+    let c = CF_segClearXZ(
+      fireX + f.x,
+      fireZ + f.z,
+      camX,
+      camZ,
+      fireX,
+      fireZ,
+      (f.r || 0.04) + 0.02
+    );
+    if (c < minC) minC = c;
+  }
+  return minC === Infinity ? 1 : minC;
+}
+/**
+ * Sit close to the fire only when the approach sightline is free of logs.
+ * Otherwise pick a clearer azimuth and/or sit farther back.
+ */
 function CF_sitPose() {
   let fp = CF_firePos();
-  // Camera orbits target with x=sin(az)*r, z=cos(az)*r. Aim ~east of fire.
+  let foots = CF_logFoots();
+  let fireAng = (255 * Math.PI) / 180;
+  let preferClose = 0.62;
+  let maxFar = 1.35;
+  let needClear = 0.06;
+  let best = {
+    az: fireAng + 0.95,
+    radius: preferClose,
+    clear: -1,
+  };
+  // Sample approach angles around the clearing; keep fire as orbit target.
+  for (let i = 0; i < 20; i++) {
+    let az = fireAng + 0.35 + (i / 20) * Math.PI * 1.8;
+    for (let ri = 0; ri < 5; ri++) {
+      let radius = preferClose + ri * 0.14;
+      if (radius > maxFar) break;
+      let camX = fp.x + Math.sin(az) * radius;
+      let camZ = fp.z + Math.cos(az) * radius;
+      let clear = CF_approachClearance(camX, camZ, fp.x, fp.z, foots);
+      // Prefer close when clear; otherwise require clearance then nearer radius
+      let score = clear * 2.2 - Math.abs(radius - preferClose) * 0.35;
+      if (clear < needClear) score -= (needClear - clear) * 8;
+      if (clear >= needClear && radius <= preferClose + 0.05) score += 1.5;
+      if (score > best.clear) {
+        best = { az, radius, clear: score, rawClear: clear };
+      }
+    }
+  }
+  // Torch / top-fire: vertical trunk — allow close sit above pocket
+  if (CF_fire && CF_fire.buildId === "torch") {
+    best.radius = Math.min(best.radius, 0.78);
+  }
+  // If still blocked, force farther
+  if (best.rawClear != null && best.rawClear < needClear) {
+    best.radius = Math.min(maxFar, best.radius + 0.25);
+  }
+  CF_rest.sitClear = best.rawClear != null ? best.rawClear : 1;
+  CF_rest.approachAz = best.az;
   return {
     target: new z(fp.x, cd + 0.28, fp.z),
-    radius: 0.72,
-    height: cd + 0.5,
-    azimuth: (255 * Math.PI) / 180 + 0.95,
-    pitchAngle: -0.06,
+    radius: best.radius,
+    height: cd + 0.42 + Math.max(0, best.radius - preferClose) * 0.15,
+    azimuth: best.az,
+    pitchAngle: best.radius > 0.9 ? -0.02 : -0.06,
   };
 }
 
@@ -6394,15 +6564,22 @@ function CF_sleepPose() {
   let bag = CF_ensureBag();
   let fp = CF_firePos();
   let p = bag.position;
+  let foots = CF_logFoots();
+  let az = Math.atan2(p.x - fp.x, p.z - fp.z) + Math.PI * 0.15;
+  let radius = 0.48;
+  let camX = p.x * 0.55 + fp.x * 0.45 + Math.sin(az) * radius;
+  let camZ = p.z * 0.55 + fp.z * 0.45 + Math.cos(az) * radius;
+  let clear = CF_approachClearance(camX, camZ, fp.x, fp.z, foots);
+  if (clear < 0.05) radius = Math.min(0.95, radius + 0.28);
   return {
     target: new z(
       p.x * 0.4 + fp.x * 0.6,
       cd + 0.18,
       p.z * 0.4 + fp.z * 0.6
     ),
-    radius: 0.42,
+    radius,
     height: cd + 0.2,
-    azimuth: Math.atan2(p.x - fp.x, p.z - fp.z) + Math.PI * 0.15,
+    azimuth: az,
     pitchAngle: 0.1,
   };
 }
@@ -6883,9 +7060,25 @@ function CF_goZone(zone) {
           ? "stargaze"
           : null;
   CF_rest.want = zone === "explore" ? 0 : 1;
-  CF_rest.nightForce =
+  // Soft night ramp target — actual nightForce lerps in CF_updateZones
+  CF_rest.nightForceWant =
     zone === "sleep" || zone === "sky" ? 1 : zone === "fire" ? 0.3 : 0;
   CF_setRestAudio(CF_rest.mode);
+  // Longer ambience crossfade on zone change
+  if (typeof CF_fxAmb !== "undefined" && CF_fxAmb && CF_fxAmb.master) {
+    try {
+      let ctx = CF_fxAmb.ctx;
+      if (ctx) {
+        let t = ctx.currentTime;
+        let g = CF_fxAmb.master.gain;
+        let cur = g.value;
+        g.cancelScheduledValues(t);
+        g.setValueAtTime(cur, t);
+        g.linearRampToValueAtTime(Math.max(0.02, cur * 0.55), t + 0.18);
+        g.linearRampToValueAtTime(cur, t + 0.85);
+      }
+    } catch (e) {}
+  }
   if (zone === "fire" || zone === "sleep" || zone === "sky") {
     CF_ensureBag().visible = !0;
   } else if (CF_rest.bag) {
@@ -6914,13 +7107,21 @@ function CF_goZone(zone) {
 }
 
 function CF_updateZones(dt) {
+  // Ease night force toward zone target (sleep/sky darken smoothly)
+  let wantNF =
+    CF_rest.nightForceWant != null
+      ? CF_rest.nightForceWant
+      : CF_rest.nightForce || 0;
+  CF_rest.nightForce += (wantNF - CF_rest.nightForce) * Math.min(1, dt * 0.85);
+
   if (CF_rest.zoneBlend < 1) {
-    CF_rest.zoneBlend = Math.min(1, CF_rest.zoneBlend + dt * 1.35);
+    // ~1.8–2.2s zone camera ease (was ~0.75s) — continuous, not a hard cut
+    CF_rest.zoneBlend = Math.min(1, CF_rest.zoneBlend + dt * 0.52);
     let a = CF_poseForZone(CF_rest.zoneFrom);
     let b = CF_poseForZone(CF_rest.zone);
     let t = CF_rest.zoneBlend;
-    // smoothstep
-    t = t * t * (3 - 2 * t);
+    // smootherstep for gentler ease-in/out
+    t = t * t * t * (t * (t * 6 - 15) + 10);
     if (eE && a && b) {
       if (eE.target.lerpVectors) eE.target.lerpVectors(a.target, b.target, t);
       else {
@@ -6938,7 +7139,7 @@ function CF_updateZones(dt) {
     }
     if (CF_rest.zoneBlend >= 1) CF_rest.transitioning = !1;
   } else if (CF_rest.zone !== "explore") {
-    CF_applyPose(CF_poseForZone(CF_rest.zone), Math.min(1, dt * 3));
+    CF_applyPose(CF_poseForZone(CF_rest.zone), Math.min(1, dt * 1.6));
   }
   CF_rest.blend = CF_rest.zone === "explore" ? 0 : CF_rest.zoneBlend;
 }
@@ -6963,7 +7164,7 @@ function CF_exitRest(opts) {
   else {
     CF_rest.mode = null;
     CF_rest.want = 0;
-    CF_rest.nightForce = 0;
+    CF_rest.nightForceWant = 0;
     CF_setRestAudio(null);
     CF_setRestCta();
   }
@@ -7285,19 +7486,31 @@ function CF_updateClock(dt) {
     rate = forced ? 0 : 1 / 360;
   }
   if (forced === "day") {
-    CF_clock.hour = 12;
+    CF_clock.hourTarget = 12;
     rate = 0;
   } else if (forced === "dusk") {
-    CF_clock.hour = 18.5;
+    CF_clock.hourTarget = 18.5;
     rate = 0;
   } else if (forced === "night") {
-    CF_clock.hour = 22;
+    CF_clock.hourTarget = 22;
     rate = 0;
+  } else {
+    CF_clock.hourTarget = null;
   }
   if (rate > 0) {
     CF_ensureClockHour();
     CF_clock.hour = (CF_clock.hour + rate * dt) % 24;
     CF_clock.advancing = !0;
+  } else if (forced && CF_clock.hourTarget != null) {
+    // Soft hour ease instead of snapping day↔dusk↔night
+    CF_ensureClockHour();
+    let target = CF_clock.hourTarget;
+    let h = CF_clock.hour;
+    let d = target - h;
+    if (d > 12) d -= 24;
+    if (d < -12) d += 24;
+    CF_clock.hour = (h + d * Math.min(1, dt * 0.65) + 24) % 24;
+    CF_clock.advancing = Math.abs(d) > 0.05;
   } else {
     CF_clock.advancing = !1;
   }
@@ -7902,29 +8115,36 @@ function CF_updateAmbience(dt) {
     (kind === "snow" ? 0.04 : 0) -
     (kind === "fog" ? 0.03 : 0);
   forest = Math.max(0.02, forest);
-  CF_fxAmb.forestGain.gain.linearRampToValueAtTime(forest, t + 0.4);
+  // Longer crossfades so weather/zone shifts don't pop
+  let fade = 1.15;
+  let zone =
+    typeof CF_rest !== "undefined" && CF_rest.zone ? CF_rest.zone : "explore";
+  CF_fxAmb.forestGain.gain.linearRampToValueAtTime(forest, t + fade);
   CF_fxAmb.forestFilter.frequency.linearRampToValueAtTime(
     kind === "wind" ? 900 : 1200 + st.day * 400,
-    t + 0.4
+    t + fade
   );
   // wind layer tracks weather wind
   let windVol = Math.min(
     0.28,
     ((wx.windMs || 2) / 18) * 0.22 + (kind === "wind" ? 0.1 : 0)
   );
-  CF_fxAmb.windGain.gain.linearRampToValueAtTime(windVol, t + 0.35);
+  if (zone === "sleep") windVol *= 0.7;
+  if (zone === "sky") windVol *= 0.85;
+  CF_fxAmb.windGain.gain.linearRampToValueAtTime(windVol, t + fade * 0.9);
   CF_fxAmb.windFilter.frequency.value = 350 + (wx.windMs || 2) * 40;
-  // stream: always present, a bit louder when wet/rain
+  // stream: always present, a bit louder when wet/rain; softer when sitting close
   let stream =
     0.06 +
     (kind === "rain" ? 0.05 : 0) +
     (kind === "fog" ? 0.02 : 0) +
-    (typeof CF_rest !== "undefined" && CF_rest.zone === "sleep" ? 0.03 : 0);
-  CF_fxAmb.streamGain.gain.linearRampToValueAtTime(stream, t + 0.4);
+    (zone === "sleep" ? 0.04 : zone === "fire" ? -0.015 : 0);
+  stream = Math.max(0.03, stream);
+  CF_fxAmb.streamGain.gain.linearRampToValueAtTime(stream, t + fade);
   // night soft bed
   CF_fxAmb.nightGain.gain.linearRampToValueAtTime(
     st.night * 0.035 * (kind === "clear" || kind === "cloudy" ? 1 : 0.4),
-    t + 0.5
+    t + fade
   );
   // birds by day in fair weather
   CF_fxAmb.birdTimer -= dt;
@@ -7970,21 +8190,34 @@ function CF_ensureStream() {
   }
   // Deeper translucent water + brighter highlight ribbon
   let waterMat = new ti({
-    color: 0x2f6a7a,
+    color: 0x2a6574,
     transparent: !0,
-    opacity: 0.58,
+    opacity: 0.62,
     depthWrite: !1,
   });
   let water = new pi(new Ta(4.2, 0.48), waterMat);
   water.rotation.x = -Math.PI / 2;
   water.position.y = cd + 0.018;
   g.add(water);
+  // Second depth tint for more realistic water body
+  let depth = new pi(
+    new Ta(3.9, 0.32),
+    new ti({
+      color: 0x163843,
+      transparent: !0,
+      opacity: 0.28,
+      depthWrite: !1,
+    })
+  );
+  depth.rotation.x = -Math.PI / 2;
+  depth.position.y = cd + 0.014;
+  g.add(depth);
   let gloss = new pi(
     new Ta(3.6, 0.12),
     new ti({
-      color: 0xa8d8e8,
+      color: 0xb6e4f2,
       transparent: !0,
-      opacity: 0.22,
+      opacity: 0.24,
       depthWrite: !1,
       blending: 2,
     })
@@ -8141,6 +8374,12 @@ window.CF_api = {
   getClock: () => (typeof CF_clock !== "undefined" ? CF_clock : null),
   getMilestones: () => CF_milestones,
   firePos: () => (typeof CF_firePos === "function" ? CF_firePos() : null),
+  sitClear: () =>
+    typeof CF_rest !== "undefined" && CF_rest.sitClear != null
+      ? CF_rest.sitClear
+      : null,
+  approachAz: () =>
+    typeof CF_rest !== "undefined" ? CF_rest.approachAz : null,
   haptic: (...a) => (typeof CF_haptic === "function" ? CF_haptic(...a) : null),
   ensureStream: () =>
     typeof CF_ensureStream === "function" ? CF_ensureStream() : null,
@@ -8175,6 +8414,7 @@ function wE() {
   iE.update(n);
   _E.update();
   if (typeof CF_updateClock === "function") CF_updateClock(n);
+  CF_updateSkySmooth(n);
   CF_tick();
   CF_updateFire(n);
   if (typeof CF_updateRest === "function") CF_updateRest(n);
@@ -8193,6 +8433,7 @@ function wE() {
   oE.render();
 }
 wE();
+
 
 
 

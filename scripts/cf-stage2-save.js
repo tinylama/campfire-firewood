@@ -317,7 +317,8 @@ function CF_bindUI() {
   CF_syncWoodLabel();
   if (typeof CF_bindRestUI === "function") CF_bindRestUI();
 }
-function CF_state() {
+var CF_skySmooth = null;
+function CF_stateRaw() {
   let e =
     CF_progress.timeMode ||
     new URLSearchParams(location.search).get("time");
@@ -332,7 +333,11 @@ function CF_state() {
     base = { day: 0.35, night: 0.65, twilight: 0.9, needsHeadlamp: !0 };
   else if (e === "day")
     base = { day: 1, night: 0, twilight: 0, needsHeadlamp: !1 };
-  else if (typeof CF_stateFromHour === "function" && CF_clock && CF_clock.hour != null)
+  else if (
+    typeof CF_stateFromHour === "function" &&
+    CF_clock &&
+    CF_clock.hour != null
+  )
     base = CF_stateFromHour(CF_clock.hour);
   else {
     let t = new Date(),
@@ -352,6 +357,40 @@ function CF_state() {
     base.needsHeadlamp = base.needsHeadlamp || force > 0.45;
   }
   return base;
+}
+function CF_updateSkySmooth(dt) {
+  let raw = CF_stateRaw();
+  if (!CF_skySmooth) {
+    CF_skySmooth = {
+      day: raw.day,
+      night: raw.night,
+      twilight: raw.twilight,
+    };
+    return;
+  }
+  // ~1.6s settle on time-button flips; a bit faster during zone moves
+  let speed =
+    typeof CF_rest !== "undefined" && CF_rest.transitioning ? 1.4 : 0.95;
+  let k = Math.min(1, (dt || 0.016) * speed);
+  CF_skySmooth.day += (raw.day - CF_skySmooth.day) * k;
+  CF_skySmooth.night += (raw.night - CF_skySmooth.night) * k;
+  CF_skySmooth.twilight += (raw.twilight - CF_skySmooth.twilight) * k;
+}
+/** Smoothed sky factors — day/dusk/night and zone nightForce ramp continuously. */
+function CF_state() {
+  let raw = CF_stateRaw();
+  if (!CF_skySmooth) {
+    return raw;
+  }
+  return {
+    day: CF_skySmooth.day,
+    night: CF_skySmooth.night,
+    twilight: CF_skySmooth.twilight,
+    needsHeadlamp:
+      raw.needsHeadlamp ||
+      CF_skySmooth.night > 0.35 ||
+      CF_skySmooth.twilight > 0.55,
+  };
 }
 function CF_mix(e, t, n) {
   return {
@@ -840,6 +879,37 @@ function CF_buildFire(buildId) {
   emberBed.frustumCulled = !1;
   root.add(emberBed);
 
+  // Soft ash / scorched earth ring under the build — grounds the fire visually
+  let ashR = Math.max(bedR * 1.55, clearR * 2.1 + 0.12);
+  let ash = new pi(
+    new Ta(ashR, ashR),
+    new ti({
+      color: 0x1a120c,
+      transparent: !0,
+      opacity: 0.55,
+      depthWrite: !1,
+    })
+  );
+  ash.rotation.x = -Math.PI / 2;
+  ash.position.set(fox, 0.012, foz);
+  ash.frustumCulled = !1;
+  root.add(ash);
+  // Warm ground bounce disc (subtle atmosphere)
+  let bounce = new pi(
+    new Ta(ashR * 1.8, ashR * 1.8),
+    new ti({
+      color: 0xff6a28,
+      transparent: !0,
+      opacity: 0.08,
+      depthWrite: !1,
+      blending: 2,
+    })
+  );
+  bounce.rotation.x = -Math.PI / 2;
+  bounce.position.set(fox, 0.008, foz);
+  bounce.frustumCulled = !1;
+  root.add(bounce);
+
   let flameMat = CF_makeFlameMat();
   let coreMat = CF_makeFlameMat("rgba(255,255,240,0.35)");
   let flames = [];
@@ -941,6 +1011,8 @@ function CF_buildFire(buildId) {
     sparks,
     sparkArr,
     haze,
+    ash,
+    bounce,
     logs,
     fireOffset: { x: fox, y: fireOff.y, z: foz },
     fireClearR: clearR,
@@ -1240,6 +1312,10 @@ function CF_updateFire(dt) {
         0.12 * Math.sin(n * 9 + f.phase)
     );
   }
+  if (fire.bounce && fire.bounce.material) {
+    fire.bounce.material.opacity =
+      0.04 + fire.intensity * 0.12 * (0.4 + (1 - (CF_state().day || 0)) * 0.6);
+  }
   if (fire.haze) {
     fire.haze.position.x = leanX * 1.4;
     fire.haze.position.z = leanZ * 1.4;
@@ -1396,8 +1472,9 @@ function CF_tick() {
     b *= 0.15;
     x *= 0.15;
   }
-  CF_head.spot.intensity += (b - CF_head.spot.intensity) * 0.1;
-  CF_head.fill.intensity += (x - CF_head.fill.intensity) * 0.1;
+  // Soft headlamp ramp with sky — avoids pops on day/dusk/night flips
+  CF_head.spot.intensity += (b - CF_head.spot.intensity) * 0.055;
+  CF_head.fill.intensity += (x - CF_head.fill.intensity) * 0.055;
   CF_head.spot.visible = CF_head.spot.intensity > 0.02;
   CF_head.fill.visible = CF_head.fill.intensity > 0.02;
   let S = new z();
@@ -1421,6 +1498,7 @@ function wE() {
   iE.update(n);
   _E.update();
   if (typeof CF_updateClock === "function") CF_updateClock(n);
+  CF_updateSkySmooth(n);
   CF_tick();
   CF_updateFire(n);
   if (typeof CF_updateRest === "function") CF_updateRest(n);
