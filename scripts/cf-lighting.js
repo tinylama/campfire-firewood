@@ -133,8 +133,9 @@ function CF_finishLighting(fire, ok) {
   }
   let profile = fire.profile;
   fire.lighting = null;
-  fire.targetMain = 2.4 * profile.oxygen * fire.woodScale;
-  fire.targetEmber = 1.0 * fire.woodScale;
+  fire.targetMain = 4.2 * profile.oxygen * fire.woodScale;
+  fire.targetEmber = 2.2 * fire.woodScale;
+  fire.intensity = Math.max(fire.intensity, 0.75);
   CF_setLightingChip("");
   if (typeof CF_haptic === "function") CF_haptic([10, 30, 20]);
   if (typeof CF_setRestCta === "function") CF_setRestCta();
@@ -211,8 +212,8 @@ function CF_updateLighting(fire, dt, windMag, profile) {
     grow -= damp * 0.25;
     fire.intensity += (0.85 - fire.intensity) * Math.min(1, grow * dt);
     fire.targetMain =
-      2.4 * profile.oxygen * fire.woodScale * Math.min(1, fire.intensity + 0.15);
-    fire.targetEmber = 1.0 * fire.woodScale * Math.min(1, fire.intensity + 0.1);
+      4.2 * profile.oxygen * fire.woodScale * Math.min(1, fire.intensity + 0.15);
+    fire.targetEmber = 2.2 * fire.woodScale * Math.min(1, fire.intensity + 0.1);
     // late sputter possible in rain
     if (damp > 0.3 && Math.random() < 0.03 * damp) {
       fire.intensity *= 0.7;

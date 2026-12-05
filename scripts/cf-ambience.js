@@ -310,72 +310,123 @@ function CF_updateAmbience(dt) {
 function CF_ensureStream() {
   if (CF_stream) return CF_stream;
   let g = new Rn();
-  // creek bed — dark earth channel
+  // Wider creek bed — dark wet earth + pebble banks
   let bed = new pi(
-    new Ta(3.2, 0.55),
+    new Ta(4.6, 0.85),
     new Fa({ color: 0x2a2418, roughness: 1, metalness: 0 })
   );
   bed.rotation.x = -Math.PI / 2;
-  bed.position.y = cd + 0.005;
+  bed.position.y = cd + 0.004;
   g.add(bed);
-  // water plane
+  // Banks (slightly raised strips either side)
+  let bankMat = new Fa({ color: 0x3a3224, roughness: 0.98, metalness: 0 });
+  for (let side of [-1, 1]) {
+    let bank = new pi(new Ta(4.4, 0.22), bankMat);
+    bank.rotation.x = -Math.PI / 2;
+    bank.position.set(0, cd + 0.028, side * 0.42);
+    g.add(bank);
+  }
+  // Deeper translucent water + brighter highlight ribbon
   let waterMat = new ti({
-    color: 0x3a6a78,
+    color: 0x2f6a7a,
     transparent: !0,
-    opacity: 0.55,
+    opacity: 0.58,
     depthWrite: !1,
   });
-  let water = new pi(new Ta(3.0, 0.38), waterMat);
+  let water = new pi(new Ta(4.2, 0.48), waterMat);
   water.rotation.x = -Math.PI / 2;
-  water.position.y = cd + 0.02;
+  water.position.y = cd + 0.018;
   g.add(water);
-  // soft sparkle points on water
-  let n = 40;
+  let gloss = new pi(
+    new Ta(3.6, 0.12),
+    new ti({
+      color: 0xa8d8e8,
+      transparent: !0,
+      opacity: 0.22,
+      depthWrite: !1,
+      blending: 2,
+    })
+  );
+  gloss.rotation.x = -Math.PI / 2;
+  gloss.position.y = cd + 0.026;
+  g.add(gloss);
+  // Soft sparkle points on water
+  let n = 64;
   let pos = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) {
-    pos[i * 3] = (Math.random() - 0.5) * 2.8;
+    pos[i * 3] = (Math.random() - 0.5) * 4.0;
     pos[i * 3 + 1] = 0.03;
-    pos[i * 3 + 2] = (Math.random() - 0.5) * 0.3;
+    pos[i * 3 + 2] = (Math.random() - 0.5) * 0.38;
   }
   let geo = new Vr();
   geo.setAttribute("position", new Er(pos, 3));
   let sparkle = new pa(
     geo,
     new ca({
-      color: 0xcfefff,
-      size: 0.04,
+      color: 0xd8f4ff,
+      size: 0.035,
       transparent: !0,
       depthWrite: !1,
       blending: 2,
-      opacity: 0.55,
+      opacity: 0.6,
     })
   );
-  sparkle.position.y = cd + 0.025;
+  sparkle.position.y = cd + 0.028;
   g.add(sparkle);
-  // place opposite-ish from fire clearing
+  // Scattered bank stones (simple low spheres) — keep clear of water center
+  let stoneMat = new Fa({ color: 0x5a5348, roughness: 0.92, metalness: 0.05 });
+  for (let i = 0; i < 10; i++) {
+    let s = 0.04 + Math.random() * 0.07;
+    let stone = new pi(new wa(s * 0.7, s, s * 1.2, 5), stoneMat);
+    let side = i % 2 === 0 ? -1 : 1;
+    stone.position.set(
+      (Math.random() - 0.5) * 3.6,
+      cd + s * 0.35,
+      side * (0.38 + Math.random() * 0.22)
+    );
+    stone.rotation.z = Math.random() * 0.6;
+    stone.castShadow = !0;
+    g.add(stone);
+  }
+  // Place stream well away from the fire clearing — not beside it.
+  // Fire sits at ~255° / 72*ld; stream at a large angular offset + farther radius.
+  let fireAng = (255 * Math.PI) / 180;
+  let ang = fireAng + 2.15; // ~123° away from fire azimuth
+  let dist = 72 * ld * 1.05; // beyond the fire ring, not inside it
+  let sx = Math.cos(ang) * dist;
+  let sz = Math.sin(ang) * dist;
+  // Enforce minimum separation from fire so they never read as neighbors
   let fp = CF_firePos();
-  let ang = (255 * Math.PI) / 180 - 1.35;
-  g.position.set(
-    Math.cos(ang) * 72 * ld * 0.55,
-    0,
-    Math.sin(ang) * 72 * ld * 0.55
-  );
+  let dx = sx - fp.x,
+    dz = sz - fp.z;
+  let sep = Math.sqrt(dx * dx + dz * dz);
+  let minSep = 72 * ld * 0.85;
+  if (sep < minSep && sep > 1e-4) {
+    let scale = minSep / sep;
+    sx = fp.x + dx * scale;
+    sz = fp.z + dz * scale;
+  }
+  g.position.set(sx, 0, sz);
   g.rotation.y = ang + Math.PI / 2;
   QT.add(g);
-  CF_stream = { root: g, water, sparkle, pos, phase: 0 };
+  CF_stream = { root: g, water, gloss, sparkle, pos, phase: 0 };
   return CF_stream;
 }
 
 function CF_updateStream(dt) {
   let s = CF_ensureStream();
   s.phase += dt;
-  // gentle shimmer
-  s.water.material.opacity = 0.42 + 0.12 * Math.sin(s.phase * 1.7);
+  // gentle shimmer + gloss drift
+  s.water.material.opacity = 0.48 + 0.1 * Math.sin(s.phase * 1.7);
+  if (s.gloss && s.gloss.material) {
+    s.gloss.material.opacity = 0.14 + 0.12 * Math.sin(s.phase * 2.3 + 0.4);
+    s.gloss.position.x = Math.sin(s.phase * 0.35) * 0.15;
+  }
   let arr = s.pos;
   for (let i = 0; i < arr.length; i += 3) {
-    arr[i] += dt * 0.15;
-    if (arr[i] > 1.4) arr[i] = -1.4;
-    arr[i + 1] = 0.02 + 0.01 * Math.sin(s.phase * 3 + i);
+    arr[i] += dt * (0.18 + 0.06 * Math.sin(s.phase + i * 0.01));
+    if (arr[i] > 2.0) arr[i] = -2.0;
+    arr[i + 1] = 0.02 + 0.012 * Math.sin(s.phase * 3.2 + i);
   }
   s.sparkle.geometry.attributes.position.needsUpdate = !0;
 }

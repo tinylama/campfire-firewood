@@ -4781,29 +4781,84 @@ function CF_firePos() {
 }
 function CF_makeFlameMat(tint) {
   let e = document.createElement("canvas");
-  e.width = 64;
-  e.height = 160;
-  let t = e.getContext("2d"),
-    n = t.createRadialGradient(32, 130, 3, 32, 50, 55);
-  n.addColorStop(0, "rgba(255,252,230,1)");
-  n.addColorStop(0.18, "rgba(255,200,70,0.98)");
-  n.addColorStop(0.42, "rgba(255,110,20,0.75)");
-  n.addColorStop(0.7, "rgba(180,30,0,0.35)");
-  n.addColorStop(1, "rgba(20,0,0,0)");
+  e.width = 128;
+  e.height = 256;
+  let t = e.getContext("2d");
+  // Crisp bright core → saturated mid → soft edge (additive-friendly)
+  let n = t.createRadialGradient(64, 220, 4, 64, 90, 78);
+  n.addColorStop(0, "rgba(255,255,245,1)");
+  n.addColorStop(0.08, "rgba(255,248,200,1)");
+  n.addColorStop(0.22, "rgba(255,210,70,1)");
+  n.addColorStop(0.4, "rgba(255,140,28,0.95)");
+  n.addColorStop(0.62, "rgba(255,70,8,0.7)");
+  n.addColorStop(0.82, "rgba(160,20,0,0.28)");
+  n.addColorStop(1, "rgba(0,0,0,0)");
   t.fillStyle = n;
-  t.fillRect(0, 0, 64, 160);
+  t.fillRect(0, 0, 128, 256);
+  // Vertical lick streaks for crisp silhouette
+  t.globalCompositeOperation = "lighter";
+  for (let i = 0; i < 7; i++) {
+    let x = 28 + i * 12 + (i % 2) * 3;
+    let g = t.createLinearGradient(x, 240, x, 40);
+    g.addColorStop(0, "rgba(255,255,220,0.55)");
+    g.addColorStop(0.35, "rgba(255,170,40,0.35)");
+    g.addColorStop(1, "rgba(255,40,0,0)");
+    t.fillStyle = g;
+    t.beginPath();
+    t.moveTo(x, 240);
+    t.quadraticCurveTo(x + 8, 140, x + (i % 2 ? -6 : 6), 50);
+    t.quadraticCurveTo(x - 4, 140, x - 5, 240);
+    t.fill();
+  }
+  t.globalCompositeOperation = "source-over";
   if (tint) {
     t.globalCompositeOperation = "source-atop";
     t.fillStyle = tint;
-    t.fillRect(0, 0, 64, 160);
+    t.fillRect(0, 0, 128, 256);
   }
   let r = new rn(e);
   r.needsUpdate = !0;
+  r.colorSpace = typeof qe !== "undefined" ? qe : r.colorSpace;
   return new ti({
     map: r,
     transparent: !0,
     depthWrite: !1,
     blending: 2,
+    side: 2,
+    opacity: 1,
+  });
+}
+function CF_makeEmberBedMat() {
+  let e = document.createElement("canvas");
+  e.width = 128;
+  e.height = 128;
+  let t = e.getContext("2d");
+  let g = t.createRadialGradient(64, 64, 4, 64, 64, 60);
+  g.addColorStop(0, "rgba(255,230,140,1)");
+  g.addColorStop(0.25, "rgba(255,110,20,0.95)");
+  g.addColorStop(0.55, "rgba(180,30,0,0.55)");
+  g.addColorStop(1, "rgba(0,0,0,0)");
+  t.fillStyle = g;
+  t.fillRect(0, 0, 128, 128);
+  t.globalCompositeOperation = "lighter";
+  for (let i = 0; i < 28; i++) {
+    let x = 20 + Math.random() * 88;
+    let y = 20 + Math.random() * 88;
+    let r = 1 + Math.random() * 3;
+    t.fillStyle =
+      Math.random() > 0.4 ? "rgba(255,240,180,0.9)" : "rgba(255,120,30,0.7)";
+    t.beginPath();
+    t.arc(x, y, r, 0, Math.PI * 2);
+    t.fill();
+  }
+  let tex = new rn(e);
+  tex.needsUpdate = !0;
+  return new ti({
+    map: tex,
+    transparent: !0,
+    depthWrite: !1,
+    blending: 2,
+    opacity: 0.95,
     side: 2,
   });
 }
@@ -4830,7 +4885,86 @@ function CF_makeSmokeMat() {
   });
 }
 function CF_woodMat() {
-  return new Fa({ color: 0x2a1810, roughness: 1, metalness: 0 });
+  // Prefer scanned firewood materials from the stage-1 pipeline
+  try {
+    if (CF_mats && CF_mats.side) {
+      let m = CF_mats.side.clone ? CF_mats.side.clone() : CF_mats.side;
+      if (m.color) m.color.multiplyScalar(0.92);
+      if ("roughness" in m) m.roughness = Math.min(1, (m.roughness || 0.85) + 0.05);
+      return m;
+    }
+  } catch (e) {}
+  // Procedural bark fallback — high-frequency grain
+  let c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 256;
+  let ctx = c.getContext("2d");
+  ctx.fillStyle = "#2a1810";
+  ctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 1200; i++) {
+    let x = Math.random() * 256;
+    ctx.strokeStyle =
+      "rgba(" +
+      (40 + Math.random() * 50) +
+      "," +
+      (22 + Math.random() * 30) +
+      "," +
+      (10 + Math.random() * 16) +
+      "," +
+      (0.15 + Math.random() * 0.35) +
+      ")";
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.bezierCurveTo(
+      x + (Math.random() - 0.5) * 18,
+      80,
+      x + (Math.random() - 0.5) * 18,
+      180,
+      x + (Math.random() - 0.5) * 10,
+      256
+    );
+    ctx.lineWidth = 0.6 + Math.random() * 2.2;
+    ctx.stroke();
+  }
+  for (let i = 0; i < 40; i++) {
+    ctx.fillStyle = "rgba(15,8,4,0.35)";
+    ctx.fillRect(Math.random() * 256, Math.random() * 256, 2 + Math.random() * 8, 1);
+  }
+  let tex = new rn(c);
+  tex.needsUpdate = !0;
+  tex.wrapS = tex.wrapT = 1000; // RepeatWrapping common enum ~1000 in three
+  try {
+    if (typeof Yn !== "undefined") tex.wrapS = tex.wrapT = Yn;
+  } catch (e) {}
+  return new Fa({
+    map: tex,
+    color: 0xffffff,
+    roughness: 0.95,
+    metalness: 0,
+  });
+}
+function CF_endGrainMat() {
+  try {
+    if (CF_mats && (CF_mats.top || CF_mats.inner)) {
+      let src = CF_mats.top || CF_mats.inner;
+      return src.clone ? src.clone() : src;
+    }
+  } catch (e) {}
+  let c = document.createElement("canvas");
+  c.width = 128;
+  c.height = 128;
+  let ctx = c.getContext("2d");
+  ctx.fillStyle = "#c4a574";
+  ctx.fillRect(0, 0, 128, 128);
+  for (let r = 4; r < 60; r += 3 + (r % 4)) {
+    ctx.strokeStyle = "rgba(90,55,28," + (0.25 + (r % 5) * 0.05) + ")";
+    ctx.beginPath();
+    ctx.arc(64, 64, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  let tex = new rn(c);
+  tex.needsUpdate = !0;
+  return new Fa({ map: tex, roughness: 0.9, metalness: 0 });
 }
 function CF_clearFireMeshes() {
   if (!CF_fire || !CF_fire.root) return;
@@ -4841,70 +4975,189 @@ function CF_clearFireMeshes() {
     if (c.geometry && c.geometry.dispose) c.geometry.dispose();
   }
 }
+/** 2D circle footprints so logs never stack into each other. */
+function CF_footOverlaps(a, b) {
+  let dx = a.x - b.x,
+    dz = a.z - b.z;
+  let min = (a.r || 0) + (b.r || 0);
+  return dx * dx + dz * dz < min * min;
+}
+function CF_placeFoot(occupied, x, z, r, tries) {
+  tries = tries || 28;
+  let best = { x, z, r },
+    ok = !1;
+  for (let t = 0; t < tries; t++) {
+    let ang = Math.random() * Math.PI * 2;
+    let push = t * 0.012;
+    let cx = x + Math.cos(ang) * push;
+    let cz = z + Math.sin(ang) * push;
+    let cand = { x: cx, z: cz, r };
+    let hit = !1;
+    for (let o of occupied) {
+      if (CF_footOverlaps(cand, o)) {
+        hit = !0;
+        break;
+      }
+    }
+    if (!hit) {
+      best = cand;
+      ok = !0;
+      break;
+    }
+  }
+  // last resort: push radially out from origin until clear
+  if (!ok) {
+    let dist = Math.sqrt(x * x + z * z) || 0.01;
+    for (let s = 1; s <= 20; s++) {
+      let scale = 1 + s * 0.08;
+      let cand = { x: (x / dist) * dist * scale, z: (z / dist) * dist * scale, r };
+      let hit = !1;
+      for (let o of occupied) {
+        if (CF_footOverlaps(cand, o)) {
+          hit = !0;
+          break;
+        }
+      }
+      if (!hit) {
+        best = cand;
+        ok = !0;
+        break;
+      }
+    }
+  }
+  occupied.push(best);
+  return best;
+}
+/**
+ * Layout logs with non-overlapping footprints and a clear fire pocket.
+ * Fire may sit close only when the pocket is empty of log mass.
+ * Returns { meshes, fireOffset:{x,y,z}, fireClearR }.
+ */
 function CF_layoutLogs(buildId, woodQty) {
-  let logs = [];
+  let meshes = [];
+  let occupied = [];
   let mat = CF_woodMat();
+  let endMat = CF_endGrainMat();
   let n = Math.max(3, Math.min(10, 3 + (woodQty | 0)));
+  let fireOffset = { x: 0, y: 0.12, z: 0 };
+  let fireClearR = 0.1;
+
   if (buildId === "teepee") {
+    // Ring radius grows with wood so poles don't collide; leave center for fire.
+    let logR = 0.045;
+    let len = 0.55 + (woodQty - 4) * 0.03;
+    let ring = Math.max(0.2, 0.14 + n * 0.028 + logR);
+    fireClearR = Math.max(0.08, ring - logR * 1.6);
+    fireOffset = { x: 0, y: 0.1, z: 0 };
     for (let i = 0; i < n; i++) {
-      let a = (i / n) * Math.PI * 2;
-      let geo = new wa(0.035, 0.055, 0.55 + (woodQty - 4) * 0.03, 7);
-      geo.translate(0, 0.28, 0);
-      let m = new pi(geo, mat);
-      m.position.set(Math.cos(a) * 0.16, 0, Math.sin(a) * 0.16);
-      m.lookAt(0, 0.55, 0);
+      let a = (i / n) * Math.PI * 2 + 0.04;
+      let foot = CF_placeFoot(
+        occupied,
+        Math.cos(a) * ring,
+        Math.sin(a) * ring,
+        logR + 0.01
+      );
+      let geo = new wa(0.032, 0.05, len, 7);
+      geo.translate(0, len * 0.48, 0);
+      let m = new pi(geo, [mat, endMat, endMat]);
+      m.position.set(foot.x, 0, foot.z);
+      m.lookAt(0, 0.62 + woodQty * 0.01, 0);
       m.castShadow = !0;
-      logs.push(m);
+      m.userData.cfFoot = foot;
+      meshes.push(m);
     }
   } else if (buildId === "cabin") {
-    let len = 0.42 + woodQty * 0.015;
+    // Parallel walls with gap; fire only in the open center if walls clear it.
+    let rad = 0.042;
+    let len = 0.4 + woodQty * 0.012;
     let layers = Math.min(4, 2 + Math.floor(woodQty / 3));
+    let halfGap = 0.17 + rad; // wall-to-center clearance
+    fireClearR = halfGap - rad * 0.5;
+    fireOffset = { x: 0, y: 0.08, z: 0 };
     for (let y = 0; y < layers; y++) {
+      let odd = y % 2;
       for (let k = 0; k < 2; k++) {
-        let geo = new wa(0.04, 0.045, len, 6);
+        let geo = new wa(rad * 0.95, rad, len, 6);
         geo.rotateZ(Math.PI / 2);
-        let m = new pi(geo, mat);
-        let odd = y % 2;
-        if (odd === 0)
-          m.position.set(k === 0 ? -0.14 : 0.14, 0.05 + y * 0.08, 0);
-        else {
+        let m = new pi(geo, [mat, endMat, endMat]);
+        let px, pz;
+        if (odd === 0) {
+          px = k === 0 ? -halfGap : halfGap;
+          pz = 0;
+        } else {
           m.rotation.y = Math.PI / 2;
-          m.position.set(0, 0.05 + y * 0.08, k === 0 ? -0.14 : 0.14);
+          px = 0;
+          pz = k === 0 ? -halfGap : halfGap;
         }
+        // Only enforce footprint on ground layer — upper layers sit on lower ones
+        if (y === 0) {
+          let foot = CF_placeFoot(occupied, px, pz, rad + 0.015);
+          px = foot.x;
+          pz = foot.z;
+        }
+        m.position.set(px, 0.045 + y * (rad * 2 + 0.012), pz);
         m.castShadow = !0;
-        logs.push(m);
+        meshes.push(m);
       }
     }
   } else if (buildId === "star") {
+    // Arms radiate out; tips stay outside a center fire pocket.
     let arms = Math.min(8, Math.max(5, woodQty + 1));
+    let logR = 0.04;
+    let tipGap = 0.11 + logR; // fire pocket radius
+    fireClearR = tipGap * 0.85;
+    fireOffset = { x: 0, y: 0.1, z: 0 };
+    let armLen = 0.48 + woodQty * 0.01;
     for (let i = 0; i < arms; i++) {
       let a = (i / arms) * Math.PI * 2;
-      let geo = new wa(0.032, 0.048, 0.5, 6);
-      geo.translate(0, 0.25, 0);
-      let m = new pi(geo, mat);
-      m.position.set(Math.cos(a) * 0.05, 0.02, Math.sin(a) * 0.05);
-      m.rotation.z = Math.PI / 2.6;
-      m.rotation.y = -a;
+      // Foot of each arm sits beyond the tip gap so bodies don't meet
+      let dist = tipGap + armLen * 0.35;
+      let foot = CF_placeFoot(
+        occupied,
+        Math.cos(a) * dist,
+        Math.sin(a) * dist,
+        logR + 0.012
+      );
+      let geo = new wa(0.03, 0.045, armLen, 6);
+      geo.translate(0, armLen * 0.45, 0);
+      let m = new pi(geo, [mat, endMat, endMat]);
+      m.position.set(foot.x, 0.02, foot.z);
+      // lean inward toward pocket without crossing it
+      m.lookAt(Math.cos(a) * tipGap * 0.2, 0.18, Math.sin(a) * tipGap * 0.2);
       m.castShadow = !0;
-      logs.push(m);
+      meshes.push(m);
     }
   } else {
-    // Swedish torch — vertical trunk with wedge cuts suggested by slim side sticks
+    // Swedish torch — single trunk owns the center; fire sits on top, not beside.
     let h = 0.55 + woodQty * 0.02;
-    let trunk = new pi(new wa(0.11, 0.12, h, 10), mat);
+    let trunkR = 0.115;
+    occupied.push({ x: 0, z: 0, r: trunkR + 0.02 });
+    let trunk = new pi(new wa(trunkR * 0.95, trunkR, h, 10), [mat, endMat, endMat]);
     trunk.position.y = h / 2;
     trunk.castShadow = !0;
-    logs.push(trunk);
+    meshes.push(trunk);
+    // Side wedges around the bark — spaced so they don't overlap each other
+    let wedgeR = 0.022;
+    let wedgeOrbit = trunkR + wedgeR + 0.01;
     for (let i = 0; i < 4; i++) {
-      let a = (i / 4) * Math.PI * 2 + 0.2;
-      let geo = new wa(0.02, 0.025, h * 0.9, 5);
+      let a = (i / 4) * Math.PI * 2 + 0.18;
+      let foot = CF_placeFoot(
+        occupied,
+        Math.cos(a) * wedgeOrbit,
+        Math.sin(a) * wedgeOrbit,
+        wedgeR + 0.008
+      );
+      let geo = new wa(wedgeR * 0.9, wedgeR, h * 0.88, 5);
       let m = new pi(geo, mat);
-      m.position.set(Math.cos(a) * 0.09, h * 0.45, Math.sin(a) * 0.09);
+      m.position.set(foot.x, h * 0.44, foot.z);
       m.castShadow = !0;
-      logs.push(m);
+      meshes.push(m);
     }
+    fireOffset = { x: 0, y: h * 0.92, z: 0 };
+    fireClearR = trunkR * 0.55; // fire sits atop trunk; logs block lateral closeness
   }
-  return logs;
+
+  return { meshes, fireOffset, fireClearR, occupied };
 }
 function CF_applyFuelFromWood(boost) {
   if (!CF_fire) return;
@@ -4928,34 +5181,66 @@ function CF_buildFire(buildId) {
   }
   let root = CF_fire.root;
   let qty = CF_progress.woodQty || 4;
-  let logs = CF_layoutLogs(buildId, qty);
+  let layout = CF_layoutLogs(buildId, qty);
+  let logs = layout.meshes || layout;
+  let fireOff = layout.fireOffset || { x: 0, y: 0.12, z: 0 };
+  // Fire stays close only inside the clear pocket — clamp to clearance radius
+  let clearR = Math.max(0.04, layout.fireClearR || 0.1);
+  let fox = fireOff.x,
+    foz = fireOff.z;
+  let fDist = Math.sqrt(fox * fox + foz * foz);
+  if (fDist > clearR * 0.35) {
+    let s = (clearR * 0.35) / fDist;
+    fox *= s;
+    foz *= s;
+  }
   for (let m of logs) root.add(m);
 
-  let main = new No(profile.color, 0, 5.2, 2);
-  main.position.set(0, 0.28 * profile.flameH, 0);
+  // Bright key + ember + warm fill + rim — crisp campfire punch, pocket-centered
+  let main = new No(0xffb24a, 0, 7.5, 2);
+  main.position.set(fox, fireOff.y + 0.28 * profile.flameH, foz);
   root.add(main);
-  let ember = new No(0xff3a10, 0, 2.4, 2);
-  ember.position.set(0.04, 0.1, 0.02);
+  let ember = new No(0xff4a12, 0, 3.6, 2);
+  ember.position.set(fox + 0.02, fireOff.y * 0.6, foz + 0.015);
   root.add(ember);
-  let fill = new No(0xff9050, 0, 3.2, 2);
-  fill.position.set(-0.08, 0.4 * profile.flameH, 0.05);
+  let fill = new No(0xffa060, 0, 5.5, 2);
+  fill.position.set(fox - 0.06, fireOff.y + 0.4 * profile.flameH, foz + 0.05);
   root.add(fill);
+  let rim = new No(0xffd090, 0, 4.2, 2);
+  rim.position.set(fox + 0.08, fireOff.y + 0.5 * profile.flameH, foz - 0.1);
+  root.add(rim);
+
+  // Ember bed disc — bright ground glow, sized to the clear pocket
+  let bedR = Math.min(0.55 * profile.flameW + 0.2, clearR * 1.6 + 0.08);
+  let emberBed = new pi(new Ta(bedR, bedR), CF_makeEmberBedMat());
+  emberBed.rotation.x = -Math.PI / 2;
+  emberBed.position.set(fox, Math.max(0.025, fireOff.y * 0.15), foz);
+  emberBed.frustumCulled = !1;
+  root.add(emberBed);
 
   let flameMat = CF_makeFlameMat();
+  let coreMat = CF_makeFlameMat("rgba(255,255,240,0.35)");
   let flames = [];
-  let count = buildId === "torch" ? 4 : buildId === "cabin" ? 7 : 6;
+  let count = buildId === "torch" ? 6 : buildId === "cabin" ? 9 : 8;
+  // Spread flames only within clearance so they don't clip through logs
+  let maxSpread = Math.min(
+    clearR * 0.7,
+    buildId === "torch" ? 0.03 : buildId === "cabin" ? 0.1 : 0.08
+  );
   for (let i = 0; i < count; i++) {
-    let w = (0.22 + i * 0.04) * profile.flameW * (0.85 + qty * 0.03);
-    let h = (0.48 + i * 0.1) * profile.flameH * (0.85 + qty * 0.04);
-    let mesh = new pi(new Ta(w, h), flameMat.clone());
-    let spread =
-      buildId === "torch" ? 0.03 : buildId === "cabin" ? 0.16 : 0.1;
+    let w = (0.2 + i * 0.035) * profile.flameW * (0.9 + qty * 0.03);
+    let h = (0.52 + i * 0.11) * profile.flameH * (0.92 + qty * 0.035);
+    let mat = i < 2 ? coreMat.clone() : flameMat.clone();
+    let mesh = new pi(new Ta(w, h), mat);
+    let ang = Math.random() * Math.PI * 2;
+    let rad = Math.random() * maxSpread;
     mesh.position.set(
-      (Math.random() - 0.5) * spread,
-      0.16 + i * 0.035 * profile.flameH,
-      (Math.random() - 0.5) * spread
+      fox + Math.cos(ang) * rad,
+      fireOff.y + 0.04 + i * 0.032 * profile.flameH,
+      foz + Math.sin(ang) * rad
     );
     mesh.frustumCulled = !1;
+    mesh.renderOrder = 2;
     root.add(mesh);
     flames.push({
       mesh,
@@ -4965,6 +5250,7 @@ function CF_buildFire(buildId) {
       baseSY: mesh.scale.y,
       baseX: mesh.position.x,
       baseZ: mesh.position.z,
+      core: i < 2,
     });
   }
 
@@ -4974,9 +5260,9 @@ function CF_buildFire(buildId) {
   for (let i = 0; i < smokeN; i++) {
     let mesh = new pi(new Ta(0.35, 0.35), smokeMat.clone());
     mesh.position.set(
-      (Math.random() - 0.5) * 0.1,
-      0.55 + Math.random() * 0.3,
-      (Math.random() - 0.5) * 0.1
+      fox + (Math.random() - 0.5) * maxSpread,
+      fireOff.y + 0.45 + Math.random() * 0.3,
+      foz + (Math.random() - 0.5) * maxSpread
     );
     mesh.frustumCulled = !1;
     root.add(mesh);
@@ -4988,34 +5274,36 @@ function CF_buildFire(buildId) {
   }
 
   let sparkGeo = new Vr();
-  let sparkArr = new Float32Array(240);
+  let sparkArr = new Float32Array(360);
   sparkGeo.setAttribute("position", new Er(sparkArr, 3));
   let sparks = new pa(
     sparkGeo,
     new ca({
-      color: 0xffc060,
-      size: 0.032,
+      color: 0xffe090,
+      size: 0.045,
       transparent: !0,
       depthWrite: !1,
       blending: 2,
-      opacity: 0.95,
+      opacity: 1,
+      sizeAttenuation: !0,
     })
   );
+  sparks.position.set(fox, fireOff.y, foz);
   root.add(sparks);
 
   // heat haze plane
   let haze = new pi(
-    new Ta(0.7 * profile.flameW, 0.9 * profile.flameH),
+    new Ta(0.85 * profile.flameW, 1.1 * profile.flameH),
     new ti({
-      color: 0xffaa66,
+      color: 0xffc080,
       transparent: !0,
-      opacity: 0.08,
+      opacity: 0.12,
       depthWrite: !1,
       blending: 2,
       side: 2,
     })
   );
-  haze.position.y = 0.45 * profile.flameH;
+  haze.position.set(fox, fireOff.y + 0.45 * profile.flameH, foz);
   root.add(haze);
 
   Object.assign(CF_fire, {
@@ -5024,12 +5312,16 @@ function CF_buildFire(buildId) {
     main,
     ember,
     fill,
+    rim,
+    emberBed,
     flames,
     smokes,
     sparks,
     sparkArr,
     haze,
     logs,
+    fireOffset: { x: fox, y: fireOff.y, z: foz },
+    fireClearR: clearR,
     age: 0,
     lit: !1,
     fuel: Math.min(1.2, 0.4 + qty * 0.12),
@@ -5037,6 +5329,7 @@ function CF_buildFire(buildId) {
     targetMain: 0,
     targetEmber: 0,
     intensity: 0,
+    brightMul: 1.65,
   });
   root.visible = !1;
   return CF_fire;
@@ -5178,9 +5471,9 @@ function CF_lightFire(buildId, opts) {
     fire.intensity = 0;
     CF_startLighting(fire);
   } else {
-    fire.intensity = opts.instant ? 0.85 : 0.2;
-    fire.targetMain = 2.4 * profile.oxygen * fire.woodScale;
-    fire.targetEmber = 1.0 * fire.woodScale;
+    fire.intensity = opts.instant ? 0.92 : 0.2;
+    fire.targetMain = 4.2 * profile.oxygen * fire.woodScale;
+    fire.targetEmber = 2.2 * fire.woodScale;
     fire.lighting = null;
     if (typeof CF_setRestCta === "function") CF_setRestCta();
   }
@@ -5282,11 +5575,19 @@ function CF_updateFire(dt) {
     0.1 * Math.sin(performance.now() / 1000 * 13) +
     windEffect * 0.12 * Math.sin(performance.now() / 1000 * 19);
 
+  let bright = fire.brightMul || 1.65;
   fire.main.intensity =
-    fire.targetMain * fire.intensity * flicker * profile.flameH;
+    fire.targetMain * fire.intensity * flicker * profile.flameH * bright;
   fire.ember.intensity =
-    fire.targetEmber * fire.intensity * (0.85 + 0.15 * flicker);
-  fire.fill.intensity = fire.main.intensity * 0.35;
+    fire.targetEmber * fire.intensity * (0.9 + 0.2 * flicker) * bright * 0.85;
+  fire.fill.intensity = fire.main.intensity * 0.55;
+  if (fire.rim)
+    fire.rim.intensity = fire.main.intensity * 0.4 * (0.85 + 0.15 * flicker);
+  if (fire.emberBed && fire.emberBed.material)
+    fire.emberBed.material.opacity = Math.min(
+      1,
+      0.35 + fire.intensity * 0.7 * flicker
+    );
   fire.main.position.x = CF_wind.x * 0.05 * profile.windCatch;
   fire.main.position.z = CF_wind.z * 0.05 * profile.windCatch;
   fire.main.visible = fire.main.intensity > 0.03;
@@ -5311,15 +5612,17 @@ function CF_updateFire(dt) {
     f.mesh.position.y = f.baseY * (0.85 + fire.intensity * 0.4) + 0.03 * Math.sin(n * 5 + f.phase);
     f.mesh.lookAt($T.position);
     f.mesh.material.opacity = Math.min(
-      0.95,
-      0.35 + fire.intensity * 0.55 + 0.15 * Math.sin(n * 9 + f.phase)
+      1,
+      (f.core ? 0.55 : 0.4) +
+        fire.intensity * 0.65 +
+        0.12 * Math.sin(n * 9 + f.phase)
     );
   }
   if (fire.haze) {
     fire.haze.position.x = leanX * 1.4;
     fire.haze.position.z = leanZ * 1.4;
     fire.haze.lookAt($T.position);
-    fire.haze.material.opacity = 0.04 + fire.intensity * 0.08 + windEffect * 0.03;
+    fire.haze.material.opacity = 0.06 + fire.intensity * 0.14 + windEffect * 0.03;
   }
   for (let s of fire.smokes) {
     s.mesh.position.y += s.speed * profile.smoke * dt * (0.8 + windEffect);
@@ -7241,8 +7544,9 @@ function CF_finishLighting(fire, ok) {
   }
   let profile = fire.profile;
   fire.lighting = null;
-  fire.targetMain = 2.4 * profile.oxygen * fire.woodScale;
-  fire.targetEmber = 1.0 * fire.woodScale;
+  fire.targetMain = 4.2 * profile.oxygen * fire.woodScale;
+  fire.targetEmber = 2.2 * fire.woodScale;
+  fire.intensity = Math.max(fire.intensity, 0.75);
   CF_setLightingChip("");
   if (typeof CF_haptic === "function") CF_haptic([10, 30, 20]);
   if (typeof CF_setRestCta === "function") CF_setRestCta();
@@ -7319,8 +7623,8 @@ function CF_updateLighting(fire, dt, windMag, profile) {
     grow -= damp * 0.25;
     fire.intensity += (0.85 - fire.intensity) * Math.min(1, grow * dt);
     fire.targetMain =
-      2.4 * profile.oxygen * fire.woodScale * Math.min(1, fire.intensity + 0.15);
-    fire.targetEmber = 1.0 * fire.woodScale * Math.min(1, fire.intensity + 0.1);
+      4.2 * profile.oxygen * fire.woodScale * Math.min(1, fire.intensity + 0.15);
+    fire.targetEmber = 2.2 * fire.woodScale * Math.min(1, fire.intensity + 0.1);
     // late sputter possible in rain
     if (damp > 0.3 && Math.random() < 0.03 * damp) {
       fire.intensity *= 0.7;
@@ -7648,72 +7952,123 @@ function CF_updateAmbience(dt) {
 function CF_ensureStream() {
   if (CF_stream) return CF_stream;
   let g = new Rn();
-  // creek bed — dark earth channel
+  // Wider creek bed — dark wet earth + pebble banks
   let bed = new pi(
-    new Ta(3.2, 0.55),
+    new Ta(4.6, 0.85),
     new Fa({ color: 0x2a2418, roughness: 1, metalness: 0 })
   );
   bed.rotation.x = -Math.PI / 2;
-  bed.position.y = cd + 0.005;
+  bed.position.y = cd + 0.004;
   g.add(bed);
-  // water plane
+  // Banks (slightly raised strips either side)
+  let bankMat = new Fa({ color: 0x3a3224, roughness: 0.98, metalness: 0 });
+  for (let side of [-1, 1]) {
+    let bank = new pi(new Ta(4.4, 0.22), bankMat);
+    bank.rotation.x = -Math.PI / 2;
+    bank.position.set(0, cd + 0.028, side * 0.42);
+    g.add(bank);
+  }
+  // Deeper translucent water + brighter highlight ribbon
   let waterMat = new ti({
-    color: 0x3a6a78,
+    color: 0x2f6a7a,
     transparent: !0,
-    opacity: 0.55,
+    opacity: 0.58,
     depthWrite: !1,
   });
-  let water = new pi(new Ta(3.0, 0.38), waterMat);
+  let water = new pi(new Ta(4.2, 0.48), waterMat);
   water.rotation.x = -Math.PI / 2;
-  water.position.y = cd + 0.02;
+  water.position.y = cd + 0.018;
   g.add(water);
-  // soft sparkle points on water
-  let n = 40;
+  let gloss = new pi(
+    new Ta(3.6, 0.12),
+    new ti({
+      color: 0xa8d8e8,
+      transparent: !0,
+      opacity: 0.22,
+      depthWrite: !1,
+      blending: 2,
+    })
+  );
+  gloss.rotation.x = -Math.PI / 2;
+  gloss.position.y = cd + 0.026;
+  g.add(gloss);
+  // Soft sparkle points on water
+  let n = 64;
   let pos = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) {
-    pos[i * 3] = (Math.random() - 0.5) * 2.8;
+    pos[i * 3] = (Math.random() - 0.5) * 4.0;
     pos[i * 3 + 1] = 0.03;
-    pos[i * 3 + 2] = (Math.random() - 0.5) * 0.3;
+    pos[i * 3 + 2] = (Math.random() - 0.5) * 0.38;
   }
   let geo = new Vr();
   geo.setAttribute("position", new Er(pos, 3));
   let sparkle = new pa(
     geo,
     new ca({
-      color: 0xcfefff,
-      size: 0.04,
+      color: 0xd8f4ff,
+      size: 0.035,
       transparent: !0,
       depthWrite: !1,
       blending: 2,
-      opacity: 0.55,
+      opacity: 0.6,
     })
   );
-  sparkle.position.y = cd + 0.025;
+  sparkle.position.y = cd + 0.028;
   g.add(sparkle);
-  // place opposite-ish from fire clearing
+  // Scattered bank stones (simple low spheres) — keep clear of water center
+  let stoneMat = new Fa({ color: 0x5a5348, roughness: 0.92, metalness: 0.05 });
+  for (let i = 0; i < 10; i++) {
+    let s = 0.04 + Math.random() * 0.07;
+    let stone = new pi(new wa(s * 0.7, s, s * 1.2, 5), stoneMat);
+    let side = i % 2 === 0 ? -1 : 1;
+    stone.position.set(
+      (Math.random() - 0.5) * 3.6,
+      cd + s * 0.35,
+      side * (0.38 + Math.random() * 0.22)
+    );
+    stone.rotation.z = Math.random() * 0.6;
+    stone.castShadow = !0;
+    g.add(stone);
+  }
+  // Place stream well away from the fire clearing — not beside it.
+  // Fire sits at ~255° / 72*ld; stream at a large angular offset + farther radius.
+  let fireAng = (255 * Math.PI) / 180;
+  let ang = fireAng + 2.15; // ~123° away from fire azimuth
+  let dist = 72 * ld * 1.05; // beyond the fire ring, not inside it
+  let sx = Math.cos(ang) * dist;
+  let sz = Math.sin(ang) * dist;
+  // Enforce minimum separation from fire so they never read as neighbors
   let fp = CF_firePos();
-  let ang = (255 * Math.PI) / 180 - 1.35;
-  g.position.set(
-    Math.cos(ang) * 72 * ld * 0.55,
-    0,
-    Math.sin(ang) * 72 * ld * 0.55
-  );
+  let dx = sx - fp.x,
+    dz = sz - fp.z;
+  let sep = Math.sqrt(dx * dx + dz * dz);
+  let minSep = 72 * ld * 0.85;
+  if (sep < minSep && sep > 1e-4) {
+    let scale = minSep / sep;
+    sx = fp.x + dx * scale;
+    sz = fp.z + dz * scale;
+  }
+  g.position.set(sx, 0, sz);
   g.rotation.y = ang + Math.PI / 2;
   QT.add(g);
-  CF_stream = { root: g, water, sparkle, pos, phase: 0 };
+  CF_stream = { root: g, water, gloss, sparkle, pos, phase: 0 };
   return CF_stream;
 }
 
 function CF_updateStream(dt) {
   let s = CF_ensureStream();
   s.phase += dt;
-  // gentle shimmer
-  s.water.material.opacity = 0.42 + 0.12 * Math.sin(s.phase * 1.7);
+  // gentle shimmer + gloss drift
+  s.water.material.opacity = 0.48 + 0.1 * Math.sin(s.phase * 1.7);
+  if (s.gloss && s.gloss.material) {
+    s.gloss.material.opacity = 0.14 + 0.12 * Math.sin(s.phase * 2.3 + 0.4);
+    s.gloss.position.x = Math.sin(s.phase * 0.35) * 0.15;
+  }
   let arr = s.pos;
   for (let i = 0; i < arr.length; i += 3) {
-    arr[i] += dt * 0.15;
-    if (arr[i] > 1.4) arr[i] = -1.4;
-    arr[i + 1] = 0.02 + 0.01 * Math.sin(s.phase * 3 + i);
+    arr[i] += dt * (0.18 + 0.06 * Math.sin(s.phase + i * 0.01));
+    if (arr[i] > 2.0) arr[i] = -2.0;
+    arr[i + 1] = 0.02 + 0.012 * Math.sin(s.phase * 3.2 + i);
   }
   s.sparkle.geometry.attributes.position.needsUpdate = !0;
 }
@@ -7836,6 +8191,7 @@ function wE() {
   oE.render();
 }
 wE();
+
 
 
 
