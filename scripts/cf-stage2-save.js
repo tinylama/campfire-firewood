@@ -299,19 +299,31 @@ function CF_bindUI() {
       CF_progress.windBlow = v;
       blow.setAttribute("aria-pressed", v > 0.05 ? "true" : "false");
     };
+    let endBlow = (e) => {
+      if (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        try {
+          if (blow.hasPointerCapture && e.pointerId != null)
+            blow.releasePointerCapture(e.pointerId);
+        } catch (err) {}
+      }
+      setBlow(0);
+    };
     blow.addEventListener("pointerdown", (e) => {
       e.preventDefault();
       e.stopPropagation();
+      try {
+        blow.setPointerCapture(e.pointerId);
+      } catch (err) {}
       setBlow(1);
       if (typeof CF_haptic === "function") CF_haptic([8, 40, 10, 40, 14]);
     });
-    ["pointerup", "pointercancel", "pointerleave"].forEach((ev) =>
-      blow.addEventListener(ev, (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        setBlow(0);
-      })
+    ["pointerup", "pointercancel", "lostpointercapture"].forEach((ev) =>
+      blow.addEventListener(ev, endBlow)
     );
+    blow.addEventListener("selectstart", (e) => e.preventDefault());
+    blow.addEventListener("contextmenu", (e) => e.preventDefault());
   }
   CF_syncTimeButtons();
   CF_syncWoodLabel();
@@ -491,6 +503,7 @@ function CF_makeFlameMat(tint) {
     map: r,
     transparent: !0,
     depthWrite: !1,
+    depthTest: !1,
     blending: 2,
     side: 2,
     opacity: 1,
@@ -940,12 +953,12 @@ function CF_buildFire(buildId) {
       foz + Math.sin(ang) * rad
     );
     mesh.frustumCulled = !1;
-    mesh.renderOrder = 2;
+    mesh.renderOrder = 5;
     root.add(mesh);
     flames.push({
       mesh,
       phase: Math.random() * Math.PI * 2,
-      baseY: mesh.position.y,
+      baseY: mesh.position.y + 0.04,
       baseSX: mesh.scale.x,
       baseSY: mesh.scale.y,
       baseX: mesh.position.x,
@@ -976,19 +989,37 @@ function CF_buildFire(buildId) {
   let sparkGeo = new Vr();
   let sparkArr = new Float32Array(360);
   sparkGeo.setAttribute("position", new Er(sparkArr, 3));
+  // Soft disc map — bare Points render as blocky squares on WebGL
+  let sparkDisc = document.createElement("canvas");
+  sparkDisc.width = 64;
+  sparkDisc.height = 64;
+  {
+    let sx = sparkDisc.getContext("2d");
+    let sg = sx.createRadialGradient(32, 32, 1, 32, 32, 30);
+    sg.addColorStop(0, "rgba(255,245,200,1)");
+    sg.addColorStop(0.4, "rgba(255,170,50,0.75)");
+    sg.addColorStop(1, "rgba(0,0,0,0)");
+    sx.fillStyle = sg;
+    sx.fillRect(0, 0, 64, 64);
+  }
+  let sparkTex = new rn(sparkDisc);
+  sparkTex.needsUpdate = !0;
   let sparks = new pa(
     sparkGeo,
     new ca({
+      map: sparkTex,
       color: 0xffe090,
-      size: 0.045,
+      size: 0.028,
       transparent: !0,
       depthWrite: !1,
+      depthTest: !1,
       blending: 2,
-      opacity: 1,
+      opacity: 0.85,
       sizeAttenuation: !0,
     })
   );
   sparks.position.set(fox, fireOff.y, foz);
+  sparks.renderOrder = 6;
   root.add(sparks);
 
   // heat haze plane

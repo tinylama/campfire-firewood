@@ -661,8 +661,9 @@ function CF_sitPose() {
   let fp = CF_firePos();
   let foots = CF_logFoots();
   let fireAng = (255 * Math.PI) / 180;
-  let preferClose = 0.62;
-  let maxFar = 1.35;
+  // Watch the pit from a clear seat — not jammed into the log tops
+  let preferClose = 1.55;
+  let maxFar = 2.15;
   let needClear = 0.06;
   let best = {
     az: fireAng + 0.95,
@@ -696,22 +697,22 @@ function CF_sitPose() {
       }
     }
   }
-  // Torch / top-fire: vertical trunk — allow close sit above pocket
+  // Torch / top-fire: vertical trunk — a touch closer but still above the pocket
   if (CF_fire && CF_fire.buildId === "torch") {
-    best.radius = Math.min(best.radius, 0.78);
+    best.radius = Math.min(best.radius, 1.35);
   }
   // If still blocked, force farther
   if (best.rawClear != null && best.rawClear < needClear) {
-    best.radius = Math.min(maxFar, best.radius + 0.25);
+    best.radius = Math.min(maxFar, best.radius + 0.35);
   }
   CF_rest.sitClear = best.rawClear != null ? best.rawClear : 1;
   CF_rest.approachAz = best.az;
   let pose = {
-    target: new z(fp.x, cd + 0.28, fp.z),
+    target: new z(fp.x, cd + 0.2, fp.z),
     radius: best.radius,
-    height: cd + 0.42 + Math.max(0, best.radius - preferClose) * 0.15,
+    height: cd + 0.72 + Math.max(0, best.radius - preferClose) * 0.12,
     azimuth: best.az,
-    pitchAngle: best.radius > 0.9 ? -0.02 : -0.06,
+    pitchAngle: -0.14,
   };
   CF_rest.cachedSitPose = {
     target: pose.target.clone(),

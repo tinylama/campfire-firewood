@@ -86,18 +86,30 @@ function CF_startLighting(fire) {
       existing.addEventListener("pointerdown", (e) => {
         e.preventDefault();
         e.stopPropagation();
+        try {
+          existing.setPointerCapture(e.pointerId);
+        } catch (err) {}
         CF_wind.blow = 1;
         CF_progress.windBlow = 1;
         if (typeof CF_haptic === "function") CF_haptic([8, 40, 10]);
       });
-      ["pointerup", "pointercancel", "pointerleave"].forEach((ev) =>
-        existing.addEventListener(ev, (e) => {
+      let endLite = (e) => {
+        if (e) {
           e.preventDefault();
           e.stopPropagation();
-          CF_wind.blow = 0;
-          CF_progress.windBlow = 0;
-        })
+          try {
+            if (existing.hasPointerCapture && e.pointerId != null)
+              existing.releasePointerCapture(e.pointerId);
+          } catch (err) {}
+        }
+        CF_wind.blow = 0;
+        CF_progress.windBlow = 0;
+      };
+      ["pointerup", "pointercancel", "lostpointercapture"].forEach((ev) =>
+        existing.addEventListener(ev, endLite)
       );
+      existing.addEventListener("selectstart", (e) => e.preventDefault());
+      existing.addEventListener("contextmenu", (e) => e.preventDefault());
       (bar || document.getElementById("cf-ui")).appendChild(existing);
     }
     existing.classList.remove("is-hidden");
