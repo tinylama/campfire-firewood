@@ -415,15 +415,7 @@ function CF_focusCamOnFire(opts) {
 
 function CF_updateCamFocus(dt) {
   if (!CF_camFocus || !eE) return;
-  // Once the fire-zone blend is running, let zone camera take over
-  if (
-    typeof CF_rest !== "undefined" &&
-    CF_rest.zone === "fire" &&
-    CF_rest.zoneBlend > 0.2
-  ) {
-    CF_camFocus = null;
-    return;
-  }
+  // Sleep/sky zones own the camera — drop light-fire focus
   if (
     typeof CF_rest !== "undefined" &&
     (CF_rest.zone === "sky" || CF_rest.zone === "sleep")
@@ -460,6 +452,12 @@ function CF_updateCamFocus(dt) {
     eE.pitchAngle = b.pitchAngle;
     eE.azimuth = b.azimuth;
     CF_camFocus = null;
+    // Hand off to fire-zone sit hold without replaying explore→fire blend
+    if (typeof CF_rest !== "undefined" && CF_rest.zone === "fire") {
+      CF_rest.zoneBlend = 1;
+      CF_rest.transitioning = !1;
+      CF_rest.blend = 1;
+    }
   }
 }
 
@@ -588,25 +586,17 @@ CF_lightFire = function (buildId, opts) {
   opts = opts || {};
   CF_ensureFireBloom();
   CF_lightFire_base(buildId, opts);
-  // Prefer the zone camera path (explore → fire) — reliable orbit blend onto the pit.
-  // Also seed CF_camFocus as a backup outward framing.
+  // Light flow: smooth focus onto the pit (not the stump), then hold fire-zone sit.
   CF_invalidateSitPose && CF_invalidateSitPose();
-  CF_focusCamOnFire({ dur: opts.instant ? 1.2 : 2.1 });
   try {
     if (typeof CF_goZone === "function" && CF_fire && CF_fire.lit) {
-      // Enter fire zone so sit pose owns the camera after focus yields
-      if (typeof CF_rest !== "undefined" && CF_rest.zone === "explore") {
+      // Enter fire zone for sit UI/audio; camera stays with CF_camFocus until done
+      if (typeof CF_rest === "undefined" || CF_rest.zone !== "fire") {
         CF_goZone("fire");
-      } else if (typeof CF_rest !== "undefined" && CF_rest.zone !== "fire") {
-        CF_goZone("fire");
-      } else {
-        // Already fire-zone: re-trigger blend from current pose
-        CF_rest.zoneFrom = CF_rest.zone || "explore";
-        CF_rest.zoneBlend = 0;
-        CF_rest.transitioning = !0;
       }
     }
   } catch (e) {}
+  CF_focusCamOnFire({ dur: opts.instant ? 1.05 : 1.7 });
 };
 
 var CF_updateFire_base = CF_updateFire;

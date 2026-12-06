@@ -7152,31 +7152,37 @@ function CF_updateZones(dt) {
       : CF_rest.nightForce || 0;
   CF_rest.nightForce += (wantNF - CF_rest.nightForce) * Math.min(1, dt * 0.85);
 
+  // While lighting focus owns the orbit, skip zone camera writes (UI/audio still fire-zone)
+  let focusOwns =
+    typeof CF_camFocus !== "undefined" && CF_camFocus && eE;
+
   if (CF_rest.zoneBlend < 1) {
     // ~1.8–2.2s zone camera ease (was ~0.75s) — continuous, not a hard cut
     CF_rest.zoneBlend = Math.min(1, CF_rest.zoneBlend + dt * 0.52);
-    let a = CF_poseForZone(CF_rest.zoneFrom);
-    let b = CF_poseForZone(CF_rest.zone);
-    let t = CF_rest.zoneBlend;
-    // smootherstep for gentler ease-in/out
-    t = t * t * t * (t * (t * 6 - 15) + 10);
-    if (eE && a && b) {
-      if (eE.target.lerpVectors) eE.target.lerpVectors(a.target, b.target, t);
-      else {
-        eE.target.copy(a.target);
-        eE.target.lerp(b.target, t);
+    if (!focusOwns) {
+      let a = CF_poseForZone(CF_rest.zoneFrom);
+      let b = CF_poseForZone(CF_rest.zone);
+      let t = CF_rest.zoneBlend;
+      // smootherstep for gentler ease-in/out
+      t = t * t * t * (t * (t * 6 - 15) + 10);
+      if (eE && a && b) {
+        if (eE.target.lerpVectors) eE.target.lerpVectors(a.target, b.target, t);
+        else {
+          eE.target.copy(a.target);
+          eE.target.lerp(b.target, t);
+        }
+        eE.radius = a.radius + (b.radius - a.radius) * t;
+        eE.height = a.height + (b.height - a.height) * t;
+        eE.pitchAngle = a.pitchAngle + (b.pitchAngle - a.pitchAngle) * t;
+        let d = b.azimuth - a.azimuth;
+        while (d > Math.PI) d -= Math.PI * 2;
+        while (d < -Math.PI) d += Math.PI * 2;
+        eE.azimuth = a.azimuth + d * t;
+        eE.azimuthVelocity = 0;
       }
-      eE.radius = a.radius + (b.radius - a.radius) * t;
-      eE.height = a.height + (b.height - a.height) * t;
-      eE.pitchAngle = a.pitchAngle + (b.pitchAngle - a.pitchAngle) * t;
-      let d = b.azimuth - a.azimuth;
-      while (d > Math.PI) d -= Math.PI * 2;
-      while (d < -Math.PI) d += Math.PI * 2;
-      eE.azimuth = a.azimuth + d * t;
-      eE.azimuthVelocity = 0;
     }
     if (CF_rest.zoneBlend >= 1) CF_rest.transitioning = !1;
-  } else if (CF_rest.zone !== "explore") {
+  } else if (CF_rest.zone !== "explore" && !focusOwns) {
     CF_applyPose(CF_poseForZone(CF_rest.zone), Math.min(1, dt * 1.6));
   }
   CF_rest.blend = CF_rest.zone === "explore" ? 0 : CF_rest.zoneBlend;
@@ -8872,15 +8878,7 @@ function CF_focusCamOnFire(opts) {
 
 function CF_updateCamFocus(dt) {
   if (!CF_camFocus || !eE) return;
-  // Once the fire-zone blend is running, let zone camera take over
-  if (
-    typeof CF_rest !== "undefined" &&
-    CF_rest.zone === "fire" &&
-    CF_rest.zoneBlend > 0.2
-  ) {
-    CF_camFocus = null;
-    return;
-  }
+  // Sleep/sky zones own the camera — drop light-fire focus
   if (
     typeof CF_rest !== "undefined" &&
     (CF_rest.zone === "sky" || CF_rest.zone === "sleep")
@@ -8917,6 +8915,12 @@ function CF_updateCamFocus(dt) {
     eE.pitchAngle = b.pitchAngle;
     eE.azimuth = b.azimuth;
     CF_camFocus = null;
+    // Hand off to fire-zone sit hold without replaying explore→fire blend
+    if (typeof CF_rest !== "undefined" && CF_rest.zone === "fire") {
+      CF_rest.zoneBlend = 1;
+      CF_rest.transitioning = !1;
+      CF_rest.blend = 1;
+    }
   }
 }
 
@@ -9045,25 +9049,17 @@ CF_lightFire = function (buildId, opts) {
   opts = opts || {};
   CF_ensureFireBloom();
   CF_lightFire_base(buildId, opts);
-  // Prefer the zone camera path (explore → fire) — reliable orbit blend onto the pit.
-  // Also seed CF_camFocus as a backup outward framing.
+  // Light flow: smooth focus onto the pit (not the stump), then hold fire-zone sit.
   CF_invalidateSitPose && CF_invalidateSitPose();
-  CF_focusCamOnFire({ dur: opts.instant ? 1.2 : 2.1 });
   try {
     if (typeof CF_goZone === "function" && CF_fire && CF_fire.lit) {
-      // Enter fire zone so sit pose owns the camera after focus yields
-      if (typeof CF_rest !== "undefined" && CF_rest.zone === "explore") {
+      // Enter fire zone for sit UI/audio; camera stays with CF_camFocus until done
+      if (typeof CF_rest === "undefined" || CF_rest.zone !== "fire") {
         CF_goZone("fire");
-      } else if (typeof CF_rest !== "undefined" && CF_rest.zone !== "fire") {
-        CF_goZone("fire");
-      } else {
-        // Already fire-zone: re-trigger blend from current pose
-        CF_rest.zoneFrom = CF_rest.zone || "explore";
-        CF_rest.zoneBlend = 0;
-        CF_rest.transitioning = !0;
       }
     }
   } catch (e) {}
+  CF_focusCamOnFire({ dur: opts.instant ? 1.05 : 1.7 });
 };
 
 var CF_updateFire_base = CF_updateFire;
@@ -9115,6 +9111,7 @@ function wE() {
   oE.render();
 }
 wE();
+
 
 
 
