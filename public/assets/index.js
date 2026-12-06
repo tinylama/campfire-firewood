@@ -7152,6 +7152,12 @@ function CF_updateZones(dt) {
       : CF_rest.nightForce || 0;
   CF_rest.nightForce += (wantNF - CF_rest.nightForce) * Math.min(1, dt * 0.85);
 
+  // Yield camera while light-campfire focus ease owns the orbit
+  if (typeof CF_camFocus !== "undefined" && CF_camFocus) {
+    CF_rest.blend = CF_rest.zone === "explore" ? 0 : CF_rest.zoneBlend;
+    return;
+  }
+
   if (CF_rest.zoneBlend < 1) {
     // ~1.8–2.2s zone camera ease (was ~0.75s) — continuous, not a hard cut
     CF_rest.zoneBlend = Math.min(1, CF_rest.zoneBlend + dt * 0.52);
@@ -8850,12 +8856,19 @@ function CF_focusCamOnFire(opts) {
     azimuth: az,
     pitchAngle: -0.08,
   };
+  // Snapshot from again next frame if orbit was mid-update
   CF_camFocus = {
     from,
     to,
     t: 0,
-    dur: opts.dur || 1.85,
+    dur: opts.dur || 1.6,
   };
+  // Snap a first step so the turn is visible immediately
+  if (eE.target && to.target) {
+    eE.target.lerp(to.target, 0.12);
+    eE.radius += (to.radius - eE.radius) * 0.12;
+    eE.height += (to.height - eE.height) * 0.12;
+  }
   // Soft night nudge while watching the light
   if (typeof CF_rest !== "undefined") {
     if (CF_rest.nightForceWant == null || CF_rest.nightForceWant < 0.25)
@@ -8894,7 +8907,14 @@ function CF_updateCamFocus(dt) {
   while (d < -Math.PI) d += Math.PI * 2;
   eE.azimuth = a.azimuth + d * t;
   eE.azimuthVelocity = 0;
-  if (u >= 1) CF_camFocus = null;
+  if (u >= 1) {
+    eE.target.copy(b.target);
+    eE.radius = b.radius;
+    eE.height = b.height;
+    eE.pitchAngle = b.pitchAngle;
+    eE.azimuth = b.azimuth;
+    CF_camFocus = null;
+  }
 }
 
 function CF_enhanceBuiltFire(fire) {
@@ -9046,8 +9066,6 @@ function wE() {
     t = (e - CE) / 1e3;
   CE = e;
   let n = Math.min(t, 0.05);
-  // Light-campfire camera ease must run before orbit writes the camera
-  if (typeof CF_updateCamFocus === "function") CF_updateCamFocus(n);
   eE.update();
   lE.update(n);
   gE.update(n);
@@ -9060,6 +9078,8 @@ function wE() {
   CF_tick();
   CF_updateFire(n);
   if (typeof CF_updateRest === "function") CF_updateRest(n);
+  // After orbit/rest may write the camera, finish light-campfire focus on top
+  if (typeof CF_updateCamFocus === "function") CF_updateCamFocus(n);
   // haptic pulse when blow fans a living flame
   if (
     CF_progress.windBlow > 0.5 &&
@@ -9075,6 +9095,7 @@ function wE() {
   oE.render();
 }
 wE();
+
 
 
 

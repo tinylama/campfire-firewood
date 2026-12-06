@@ -1500,8 +1500,6 @@ function wE() {
     t = (e - CE) / 1e3;
   CE = e;
   let n = Math.min(t, 0.05);
-  // Light-campfire camera ease must run before orbit writes the camera
-  if (typeof CF_updateCamFocus === "function") CF_updateCamFocus(n);
   eE.update();
   lE.update(n);
   gE.update(n);
@@ -1514,6 +1512,8 @@ function wE() {
   CF_tick();
   CF_updateFire(n);
   if (typeof CF_updateRest === "function") CF_updateRest(n);
+  // After orbit/rest may write the camera, finish light-campfire focus on top
+  if (typeof CF_updateCamFocus === "function") CF_updateCamFocus(n);
   // haptic pulse when blow fans a living flame
   if (
     CF_progress.windBlow > 0.5 &&

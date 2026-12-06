@@ -393,12 +393,19 @@ function CF_focusCamOnFire(opts) {
     azimuth: az,
     pitchAngle: -0.08,
   };
+  // Snapshot from again next frame if orbit was mid-update
   CF_camFocus = {
     from,
     to,
     t: 0,
-    dur: opts.dur || 1.85,
+    dur: opts.dur || 1.6,
   };
+  // Snap a first step so the turn is visible immediately
+  if (eE.target && to.target) {
+    eE.target.lerp(to.target, 0.12);
+    eE.radius += (to.radius - eE.radius) * 0.12;
+    eE.height += (to.height - eE.height) * 0.12;
+  }
   // Soft night nudge while watching the light
   if (typeof CF_rest !== "undefined") {
     if (CF_rest.nightForceWant == null || CF_rest.nightForceWant < 0.25)
@@ -437,7 +444,14 @@ function CF_updateCamFocus(dt) {
   while (d < -Math.PI) d += Math.PI * 2;
   eE.azimuth = a.azimuth + d * t;
   eE.azimuthVelocity = 0;
-  if (u >= 1) CF_camFocus = null;
+  if (u >= 1) {
+    eE.target.copy(b.target);
+    eE.radius = b.radius;
+    eE.height = b.height;
+    eE.pitchAngle = b.pitchAngle;
+    eE.azimuth = b.azimuth;
+    CF_camFocus = null;
+  }
 }
 
 function CF_enhanceBuiltFire(fire) {
