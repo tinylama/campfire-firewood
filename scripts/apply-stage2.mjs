@@ -10,6 +10,7 @@ const restPath = path.join(__dirname, "cf-rest-modes.js");
 const extrasPath = path.join(__dirname, "cf-extras.js");
 const lightingPath = path.join(__dirname, "cf-lighting.js");
 const ambiencePath = path.join(__dirname, "cf-ambience.js");
+const fireVfxPath = path.join(__dirname, "cf-fire-vfx.js");
 
 let s = fs.readFileSync(bundlePath, "utf8");
 let stage2 = fs.readFileSync(stagePath, "utf8").replace(/^\/\*[\s\S]*?\*\/\n/, "");
@@ -21,7 +22,11 @@ let lighting = fs
 let ambience = fs
   .readFileSync(ambiencePath, "utf8")
   .replace(/^\/\*[\s\S]*?\*\/\n/, "");
-// Rest + extras + lighting + ambience must load before wE() starts the frame loop.
+let fireVfx = fs
+  .readFileSync(fireVfxPath, "utf8")
+  .replace(/^\/\*[\s\S]*?\*\/\n/, "");
+// Rest + extras + lighting + ambience + fire VFX must load before wE() starts the frame loop.
+// Fire VFX wraps CF_buildFire / CF_lightFire / CF_updateFire after they exist.
 const weIdx = stage2.indexOf("function wE()");
 if (weIdx < 0) {
   console.error("function wE() missing from stage2");
@@ -36,6 +41,8 @@ const stage =
   lighting.trim() +
   "\n" +
   ambience.trim() +
+  "\n" +
+  fireVfx.trim() +
   "\n" +
   stage2.slice(weIdx);
 

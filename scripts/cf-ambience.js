@@ -525,6 +525,10 @@ window.CF_api = {
       : null,
   approachAz: () =>
     typeof CF_rest !== "undefined" ? CF_rest.approachAz : null,
+  focusCamOnFire: (o) =>
+    typeof CF_focusCamOnFire === "function" ? CF_focusCamOnFire(o) : null,
+  getBloom: () =>
+    CF_bloomStrength ? CF_bloomStrength.value : null,
   haptic: (...a) => (typeof CF_haptic === "function" ? CF_haptic(...a) : null),
   ensureStream: () =>
     typeof CF_ensureStream === "function" ? CF_ensureStream() : null,

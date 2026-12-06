@@ -1159,11 +1159,7 @@ function CF_lightFire(buildId, opts) {
       CF_audio.playStack &&
       CF_audio.playStack(fire.root.position, QT);
   } catch (e) {}
-  try {
-    if (eE && typeof eE.azimuth === "number") {
-      eE.azimuth += (2.2 - eE.azimuth) * 0.35;
-    }
-  } catch (e) {}
+  // Camera ease onto the fire is handled by CF_focusCamOnFire (cf-fire-vfx)
   if (typeof CF_ensureBag === "function") CF_ensureBag();
   if (!opts.instant && typeof CF_journalStart === "function")
     CF_journalStart(buildId);
