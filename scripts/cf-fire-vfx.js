@@ -371,28 +371,28 @@ function CF_focusCamOnFire(opts) {
       target: eE.target.clone(),
     };
   }
-  // Prefer clearance-aware sit framing, but a bit farther for “watch light”
+  // Orbit offset is (sin(az)*r, cos(az)*r). Place the camera on the FAR side
+  // of the fire from the stump/origin so the work stump leaves the frame.
+  let outward = Math.atan2(fp.x, fp.z);
   let sit =
     typeof CF_sitPose === "function" ? CF_sitPose() : null;
-  let to;
+  // Blend sit clearance azimuth toward outward so logs stay clear AND stump is behind
+  let az = outward;
   if (sit) {
-    to = {
-      target: sit.target.clone(),
-      radius: Math.max(sit.radius, 0.95),
-      height: Math.max(sit.height, cd + 0.48),
-      azimuth: sit.azimuth,
-      pitchAngle: -0.05,
-    };
-  } else {
-    let fireAng = (255 * Math.PI) / 180;
-    to = {
-      target: new z(fp.x, cd + 0.28, fp.z),
-      radius: 1.15,
-      height: cd + 0.55,
-      azimuth: fireAng + 0.85,
-      pitchAngle: -0.06,
-    };
+    let d = sit.azimuth - outward;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    // Keep at most ~35° off the outward radial so stump stays out
+    d = Math.max(-0.6, Math.min(0.6, d));
+    az = outward + d;
   }
+  let to = {
+    target: new z(fp.x, cd + 0.22, fp.z),
+    radius: Math.max(sit ? sit.radius : 0, 1.05),
+    height: cd + 0.52,
+    azimuth: az,
+    pitchAngle: -0.08,
+  };
   CF_camFocus = {
     from,
     to,
@@ -408,8 +408,13 @@ function CF_focusCamOnFire(opts) {
 
 function CF_updateCamFocus(dt) {
   if (!CF_camFocus || !eE) return;
-  // Don't fight an active zone transition
-  if (typeof CF_rest !== "undefined" && CF_rest.transitioning) {
+  // Zone blends may run in parallel; keep driving focus until done unless
+  // the player explicitly left for sky/sleep (those own the camera).
+  if (
+    typeof CF_rest !== "undefined" &&
+    (CF_rest.zone === "sky" || CF_rest.zone === "sleep") &&
+    CF_rest.transitioning
+  ) {
     CF_camFocus = null;
     return;
   }
@@ -475,7 +480,7 @@ function CF_enhanceBuiltFire(fire) {
 }
 
 function CF_updateFireVfx(dt) {
-  CF_updateCamFocus(dt);
+  // Cam focus is advanced in wE() before eE.update — only VFX here
   let fire = CF_fire;
   if (!fire || !fire.lit) {
     if (CF_bloomStrength) CF_bloomStrength.value *= Math.max(0, 1 - dt * 3);

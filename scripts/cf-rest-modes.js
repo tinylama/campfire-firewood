@@ -669,17 +669,26 @@ function CF_sitPose() {
     radius: preferClose,
     clear: -1,
   };
-  // Sample approach angles around the clearing; keep fire as orbit target.
+  // Prefer the outward radial (away from stump/origin) so the work stump
+  // is not in the fire sightline; still score log clearance.
+  let outward = Math.atan2(fp.x, fp.z);
   for (let i = 0; i < 20; i++) {
-    let az = fireAng + 0.35 + (i / 20) * Math.PI * 1.8;
+    // Sample mostly around the outward side (± ~100°)
+    let az = outward - 0.9 + (i / 19) * 1.8;
     for (let ri = 0; ri < 5; ri++) {
       let radius = preferClose + ri * 0.14;
       if (radius > maxFar) break;
       let camX = fp.x + Math.sin(az) * radius;
       let camZ = fp.z + Math.cos(az) * radius;
       let clear = CF_approachClearance(camX, camZ, fp.x, fp.z, foots);
-      // Prefer close when clear; otherwise require clearance then nearer radius
-      let score = clear * 2.2 - Math.abs(radius - preferClose) * 0.35;
+      // Prefer close when clear; bias toward outward azimuth (stump behind fire)
+      let dOut = az - outward;
+      while (dOut > Math.PI) dOut -= Math.PI * 2;
+      while (dOut < -Math.PI) dOut += Math.PI * 2;
+      let score =
+        clear * 2.2 -
+        Math.abs(radius - preferClose) * 0.35 -
+        Math.abs(dOut) * 0.55;
       if (clear < needClear) score -= (needClear - clear) * 8;
       if (clear >= needClear && radius <= preferClose + 0.05) score += 1.5;
       if (score > best.clear) {

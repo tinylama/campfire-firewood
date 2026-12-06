@@ -529,6 +529,20 @@ window.CF_api = {
     typeof CF_focusCamOnFire === "function" ? CF_focusCamOnFire(o) : null,
   getBloom: () =>
     CF_bloomStrength ? CF_bloomStrength.value : null,
+  getOrbit: () =>
+    typeof eE !== "undefined" && eE
+      ? {
+          azimuth: eE.azimuth,
+          radius: eE.radius,
+          height: eE.height,
+          pitchAngle: eE.pitchAngle,
+          target: eE.target && {
+            x: eE.target.x,
+            y: eE.target.y,
+            z: eE.target.z,
+          },
+        }
+      : null,
   haptic: (...a) => (typeof CF_haptic === "function" ? CF_haptic(...a) : null),
   ensureStream: () =>
     typeof CF_ensureStream === "function" ? CF_ensureStream() : null,

@@ -6542,17 +6542,26 @@ function CF_sitPose() {
     radius: preferClose,
     clear: -1,
   };
-  // Sample approach angles around the clearing; keep fire as orbit target.
+  // Prefer the outward radial (away from stump/origin) so the work stump
+  // is not in the fire sightline; still score log clearance.
+  let outward = Math.atan2(fp.x, fp.z);
   for (let i = 0; i < 20; i++) {
-    let az = fireAng + 0.35 + (i / 20) * Math.PI * 1.8;
+    // Sample mostly around the outward side (± ~100°)
+    let az = outward - 0.9 + (i / 19) * 1.8;
     for (let ri = 0; ri < 5; ri++) {
       let radius = preferClose + ri * 0.14;
       if (radius > maxFar) break;
       let camX = fp.x + Math.sin(az) * radius;
       let camZ = fp.z + Math.cos(az) * radius;
       let clear = CF_approachClearance(camX, camZ, fp.x, fp.z, foots);
-      // Prefer close when clear; otherwise require clearance then nearer radius
-      let score = clear * 2.2 - Math.abs(radius - preferClose) * 0.35;
+      // Prefer close when clear; bias toward outward azimuth (stump behind fire)
+      let dOut = az - outward;
+      while (dOut > Math.PI) dOut -= Math.PI * 2;
+      while (dOut < -Math.PI) dOut += Math.PI * 2;
+      let score =
+        clear * 2.2 -
+        Math.abs(radius - preferClose) * 0.35 -
+        Math.abs(dOut) * 0.55;
       if (clear < needClear) score -= (needClear - clear) * 8;
       if (clear >= needClear && radius <= preferClose + 0.05) score += 1.5;
       if (score > best.clear) {
@@ -8413,6 +8422,20 @@ window.CF_api = {
     typeof CF_focusCamOnFire === "function" ? CF_focusCamOnFire(o) : null,
   getBloom: () =>
     CF_bloomStrength ? CF_bloomStrength.value : null,
+  getOrbit: () =>
+    typeof eE !== "undefined" && eE
+      ? {
+          azimuth: eE.azimuth,
+          radius: eE.radius,
+          height: eE.height,
+          pitchAngle: eE.pitchAngle,
+          target: eE.target && {
+            x: eE.target.x,
+            y: eE.target.y,
+            z: eE.target.z,
+          },
+        }
+      : null,
   haptic: (...a) => (typeof CF_haptic === "function" ? CF_haptic(...a) : null),
   ensureStream: () =>
     typeof CF_ensureStream === "function" ? CF_ensureStream() : null,
@@ -8805,28 +8828,28 @@ function CF_focusCamOnFire(opts) {
       target: eE.target.clone(),
     };
   }
-  // Prefer clearance-aware sit framing, but a bit farther for “watch light”
+  // Orbit offset is (sin(az)*r, cos(az)*r). Place the camera on the FAR side
+  // of the fire from the stump/origin so the work stump leaves the frame.
+  let outward = Math.atan2(fp.x, fp.z);
   let sit =
     typeof CF_sitPose === "function" ? CF_sitPose() : null;
-  let to;
+  // Blend sit clearance azimuth toward outward so logs stay clear AND stump is behind
+  let az = outward;
   if (sit) {
-    to = {
-      target: sit.target.clone(),
-      radius: Math.max(sit.radius, 0.95),
-      height: Math.max(sit.height, cd + 0.48),
-      azimuth: sit.azimuth,
-      pitchAngle: -0.05,
-    };
-  } else {
-    let fireAng = (255 * Math.PI) / 180;
-    to = {
-      target: new z(fp.x, cd + 0.28, fp.z),
-      radius: 1.15,
-      height: cd + 0.55,
-      azimuth: fireAng + 0.85,
-      pitchAngle: -0.06,
-    };
+    let d = sit.azimuth - outward;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    // Keep at most ~35° off the outward radial so stump stays out
+    d = Math.max(-0.6, Math.min(0.6, d));
+    az = outward + d;
   }
+  let to = {
+    target: new z(fp.x, cd + 0.22, fp.z),
+    radius: Math.max(sit ? sit.radius : 0, 1.05),
+    height: cd + 0.52,
+    azimuth: az,
+    pitchAngle: -0.08,
+  };
   CF_camFocus = {
     from,
     to,
@@ -8842,8 +8865,13 @@ function CF_focusCamOnFire(opts) {
 
 function CF_updateCamFocus(dt) {
   if (!CF_camFocus || !eE) return;
-  // Don't fight an active zone transition
-  if (typeof CF_rest !== "undefined" && CF_rest.transitioning) {
+  // Zone blends may run in parallel; keep driving focus until done unless
+  // the player explicitly left for sky/sleep (those own the camera).
+  if (
+    typeof CF_rest !== "undefined" &&
+    (CF_rest.zone === "sky" || CF_rest.zone === "sleep") &&
+    CF_rest.transitioning
+  ) {
     CF_camFocus = null;
     return;
   }
@@ -8909,7 +8937,7 @@ function CF_enhanceBuiltFire(fire) {
 }
 
 function CF_updateFireVfx(dt) {
-  CF_updateCamFocus(dt);
+  // Cam focus is advanced in wE() before eE.update — only VFX here
   let fire = CF_fire;
   if (!fire || !fire.lit) {
     if (CF_bloomStrength) CF_bloomStrength.value *= Math.max(0, 1 - dt * 3);
@@ -9018,6 +9046,8 @@ function wE() {
     t = (e - CE) / 1e3;
   CE = e;
   let n = Math.min(t, 0.05);
+  // Light-campfire camera ease must run before orbit writes the camera
+  if (typeof CF_updateCamFocus === "function") CF_updateCamFocus(n);
   eE.update();
   lE.update(n);
   gE.update(n);
@@ -9045,6 +9075,7 @@ function wE() {
   oE.render();
 }
 wE();
+
 
 
 

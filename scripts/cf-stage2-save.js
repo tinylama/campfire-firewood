@@ -1500,6 +1500,8 @@ function wE() {
     t = (e - CE) / 1e3;
   CE = e;
   let n = Math.min(t, 0.05);
+  // Light-campfire camera ease must run before orbit writes the camera
+  if (typeof CF_updateCamFocus === "function") CF_updateCamFocus(n);
   eE.update();
   lE.update(n);
   gE.update(n);
