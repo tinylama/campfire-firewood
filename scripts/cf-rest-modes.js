@@ -662,8 +662,8 @@ function CF_sitPose() {
   let foots = CF_logFoots();
   let fireAng = (255 * Math.PI) / 180;
   // Watch the pit from a clear seat — elevated three-quarter on the flames
-  let preferClose = 2.2;
-  let maxFar = 3.1;
+  let preferClose = 2.8;
+  let maxFar = 3.6;
   let needClear = 0.06;
   let best = {
     az: fireAng + 0.95,
@@ -708,11 +708,11 @@ function CF_sitPose() {
   CF_rest.sitClear = best.rawClear != null ? best.rawClear : 1;
   CF_rest.approachAz = best.az;
   let pose = {
-    target: new z(fp.x, cd + 0.36, fp.z),
+    target: new z(fp.x, cd + 0.4, fp.z),
     radius: best.radius,
-    height: cd + 1.05 + Math.max(0, best.radius - preferClose) * 0.1,
+    height: cd + 1.25 + Math.max(0, best.radius - preferClose) * 0.1,
     azimuth: best.az,
-    pitchAngle: -0.16,
+    pitchAngle: -0.2,
   };
   CF_rest.cachedSitPose = {
     target: pose.target.clone(),

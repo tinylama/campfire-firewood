@@ -385,14 +385,14 @@ function CF_focusCamOnFire(opts) {
     // Soft pull toward outward so stump is not in frame, without losing clearance
     az = sit.azimuth - d * 0.25;
   }
-  // Three-quarter watch: high enough to clear poles, close enough to read tongues
-  let watchR = Math.max(sit && sit.radius > 1.8 ? sit.radius : 0, 2.35);
+  // Three-quarter watch: pull back so the whole teepee reads in frame
+  let watchR = Math.max(sit && sit.radius > 2.4 ? sit.radius : 0, 2.95);
   let to = {
-    target: new z(fp.x, cd + 0.38, fp.z),
+    target: new z(fp.x, cd + 0.42, fp.z),
     radius: watchR,
-    height: cd + 1.15,
+    height: cd + 1.35,
     azimuth: az,
-    pitchAngle: -0.18,
+    pitchAngle: -0.2,
   };
   // Snapshot from again next frame if orbit was mid-update
   CF_camFocus = {
@@ -498,9 +498,9 @@ function CF_enhanceBuiltFire(fire) {
     sm.depthWrite = !1;
     sm.depthTest = !0;
     sm.blending = 2;
-    sm.size = 0.016;
+    sm.size = 0.01;
     sm.sizeAttenuation = !0;
-    sm.opacity = 0.7;
+    sm.opacity = 0.45;
     sm.needsUpdate = !0;
     fire.sparks.renderOrder = 3;
   }
@@ -604,7 +604,7 @@ function CF_updateFireVfx(dt) {
       0.85,
       (0.35 + fire.intensity * 0.4) * sparkBoost
     );
-    fire.sparks.material.size = 0.012 + fire.intensity * 0.01 * sparkBoost;
+    fire.sparks.material.size = 0.008 + fire.intensity * 0.006 * sparkBoost;
   }
   // Bloom strength tracks fire + night (kept modest so flames stay readable)
   if (CF_bloomStrength) {

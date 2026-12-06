@@ -988,8 +988,8 @@ function CF_buildFire(buildId) {
   }
 
   let sparkGeo = new Vr();
-  // Fewer sparks — dense square Points looked blocky up close
-  let sparkArr = new Float32Array(120);
+  // Sparse sparks — dense Points still read as glittery blocks up close
+  let sparkArr = new Float32Array(48);
   sparkGeo.setAttribute("position", new Er(sparkArr, 3));
   // Soft disc map — bare Points render as blocky squares on WebGL
   let sparkDisc = document.createElement("canvas");
