@@ -1279,12 +1279,6 @@ function CF_updateZones(dt) {
       : CF_rest.nightForce || 0;
   CF_rest.nightForce += (wantNF - CF_rest.nightForce) * Math.min(1, dt * 0.85);
 
-  // Yield camera while light-campfire focus ease owns the orbit
-  if (typeof CF_camFocus !== "undefined" && CF_camFocus) {
-    CF_rest.blend = CF_rest.zone === "explore" ? 0 : CF_rest.zoneBlend;
-    return;
-  }
-
   if (CF_rest.zoneBlend < 1) {
     // ~1.8–2.2s zone camera ease (was ~0.75s) — continuous, not a hard cut
     CF_rest.zoneBlend = Math.min(1, CF_rest.zoneBlend + dt * 0.52);

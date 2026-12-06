@@ -415,27 +415,36 @@ function CF_focusCamOnFire(opts) {
 
 function CF_updateCamFocus(dt) {
   if (!CF_camFocus || !eE) return;
-  // Zone blends may run in parallel; keep driving focus until done unless
-  // the player explicitly left for sky/sleep (those own the camera).
+  // Once the fire-zone blend is running, let zone camera take over
   if (
     typeof CF_rest !== "undefined" &&
-    (CF_rest.zone === "sky" || CF_rest.zone === "sleep") &&
-    CF_rest.transitioning
+    CF_rest.zone === "fire" &&
+    CF_rest.zoneBlend > 0.2
+  ) {
+    CF_camFocus = null;
+    return;
+  }
+  if (
+    typeof CF_rest !== "undefined" &&
+    (CF_rest.zone === "sky" || CF_rest.zone === "sleep")
   ) {
     CF_camFocus = null;
     return;
   }
   CF_camFocus.t += dt;
-  let u = Math.min(1, CF_camFocus.t / CF_camFocus.dur);
-  // smootherstep
+  let u = Math.min(1, CF_camFocus.t / Math.max(0.05, CF_camFocus.dur));
   let t = u * u * u * (u * (u * 6 - 15) + 10);
   let a = CF_camFocus.from,
     b = CF_camFocus.to;
-  if (eE.target.lerpVectors) eE.target.lerpVectors(a.target, b.target, t);
-  else {
-    eE.target.copy(a.target);
-    eE.target.lerp(b.target, t);
-  }
+  // Manual components — avoid relying on lerpVectors identity quirks
+  let ax = a.target.x,
+    ay = a.target.y,
+    az = a.target.z;
+  eE.target.set(
+    ax + (b.target.x - ax) * t,
+    ay + (b.target.y - ay) * t,
+    az + (b.target.z - az) * t
+  );
   eE.radius = a.radius + (b.radius - a.radius) * t;
   eE.height = a.height + (b.height - a.height) * t;
   eE.pitchAngle = a.pitchAngle + (b.pitchAngle - a.pitchAngle) * t;
@@ -445,7 +454,7 @@ function CF_updateCamFocus(dt) {
   eE.azimuth = a.azimuth + d * t;
   eE.azimuthVelocity = 0;
   if (u >= 1) {
-    eE.target.copy(b.target);
+    eE.target.set(b.target.x, b.target.y, b.target.z);
     eE.radius = b.radius;
     eE.height = b.height;
     eE.pitchAngle = b.pitchAngle;
@@ -579,8 +588,25 @@ CF_lightFire = function (buildId, opts) {
   opts = opts || {};
   CF_ensureFireBloom();
   CF_lightFire_base(buildId, opts);
-  // Always ease the view onto the fire (away from stump/work camera)
-  CF_focusCamOnFire({ dur: opts.instant ? 1.15 : 2.05 });
+  // Prefer the zone camera path (explore → fire) — reliable orbit blend onto the pit.
+  // Also seed CF_camFocus as a backup outward framing.
+  CF_invalidateSitPose && CF_invalidateSitPose();
+  CF_focusCamOnFire({ dur: opts.instant ? 1.2 : 2.1 });
+  try {
+    if (typeof CF_goZone === "function" && CF_fire && CF_fire.lit) {
+      // Enter fire zone so sit pose owns the camera after focus yields
+      if (typeof CF_rest !== "undefined" && CF_rest.zone === "explore") {
+        CF_goZone("fire");
+      } else if (typeof CF_rest !== "undefined" && CF_rest.zone !== "fire") {
+        CF_goZone("fire");
+      } else {
+        // Already fire-zone: re-trigger blend from current pose
+        CF_rest.zoneFrom = CF_rest.zone || "explore";
+        CF_rest.zoneBlend = 0;
+        CF_rest.transitioning = !0;
+      }
+    }
+  } catch (e) {}
 };
 
 var CF_updateFire_base = CF_updateFire;
