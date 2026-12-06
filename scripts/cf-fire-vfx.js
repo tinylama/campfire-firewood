@@ -385,14 +385,14 @@ function CF_focusCamOnFire(opts) {
     // Soft pull toward outward so stump is not in frame, without losing clearance
     az = sit.azimuth - d * 0.25;
   }
-  // Side-on watch: far enough that billboards read as flames, not a top-down pillar
-  let watchR = Math.max(sit && sit.radius > 2.4 ? sit.radius : 0, 3.55);
+  // Three-quarter watch: high enough to clear poles, close enough to read tongues
+  let watchR = Math.max(sit && sit.radius > 1.8 ? sit.radius : 0, 2.35);
   let to = {
-    target: new z(fp.x, cd + 0.2, fp.z),
+    target: new z(fp.x, cd + 0.38, fp.z),
     radius: watchR,
-    height: cd + 0.95,
+    height: cd + 1.15,
     azimuth: az,
-    pitchAngle: -0.1,
+    pitchAngle: -0.18,
   };
   // Snapshot from again next frame if orbit was mid-update
   CF_camFocus = {
@@ -483,7 +483,7 @@ function CF_enhanceBuiltFire(fire) {
       f.mesh.scale.y *= 1.15;
       f.baseSX = (f.baseSX || 1) * 0.72;
       f.baseSY = (f.baseSY || 1) * 1.15;
-      f.baseY = (f.baseY || f.mesh.position.y) + 0.08;
+      f.baseY = Math.max(f.baseY || f.mesh.position.y, foy + 0.05) + 0.04;
       f.mesh.position.y = f.baseY;
       f.flipSpeed = 9 + (i % 5) * 1.4 + (f.core ? 2 : 0);
       f.flipFrame = i * 2.1;

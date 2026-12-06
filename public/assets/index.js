@@ -5107,7 +5107,8 @@ function CF_layoutLogs(buildId, woodQty) {
     let len = 0.55 + (woodQty - 4) * 0.03;
     let ring = Math.max(0.2, 0.14 + n * 0.028 + logR);
     fireClearR = Math.max(0.08, ring - logR * 1.6);
-    fireOffset = { x: 0, y: 0.1, z: 0 };
+    // Tips meet ~y0.62 — keep the fire pocket high so flames clear the poles
+    fireOffset = { x: 0, y: 0.34, z: 0 };
     for (let i = 0; i < n; i++) {
       let a = (i / n) * Math.PI * 2 + 0.04;
       let foot = CF_placeFoot(
@@ -5327,7 +5328,7 @@ function CF_buildFire(buildId) {
     let rad = Math.random() * maxSpread;
     mesh.position.set(
       fox + Math.cos(ang) * rad,
-      fireOff.y + 0.04 + i * 0.032 * profile.flameH,
+      fireOff.y + 0.06 + i * 0.028 * profile.flameH,
       foz + Math.sin(ang) * rad
     );
     mesh.frustumCulled = !1;
@@ -6573,9 +6574,9 @@ function CF_sitPose() {
   let fp = CF_firePos();
   let foots = CF_logFoots();
   let fireAng = (255 * Math.PI) / 180;
-  // Watch the pit from a clear seat — not jammed into the log tops
-  let preferClose = 3.2;
-  let maxFar = 4.2;
+  // Watch the pit from a clear seat — elevated three-quarter on the flames
+  let preferClose = 2.2;
+  let maxFar = 3.1;
   let needClear = 0.06;
   let best = {
     az: fireAng + 0.95,
@@ -6620,11 +6621,11 @@ function CF_sitPose() {
   CF_rest.sitClear = best.rawClear != null ? best.rawClear : 1;
   CF_rest.approachAz = best.az;
   let pose = {
-    target: new z(fp.x, cd + 0.22, fp.z),
+    target: new z(fp.x, cd + 0.36, fp.z),
     radius: best.radius,
-    height: cd + 0.9 + Math.max(0, best.radius - preferClose) * 0.08,
+    height: cd + 1.05 + Math.max(0, best.radius - preferClose) * 0.1,
     azimuth: best.az,
-    pitchAngle: -0.1,
+    pitchAngle: -0.16,
   };
   CF_rest.cachedSitPose = {
     target: pose.target.clone(),
@@ -8900,14 +8901,14 @@ function CF_focusCamOnFire(opts) {
     // Soft pull toward outward so stump is not in frame, without losing clearance
     az = sit.azimuth - d * 0.25;
   }
-  // Side-on watch: far enough that billboards read as flames, not a top-down pillar
-  let watchR = Math.max(sit && sit.radius > 2.4 ? sit.radius : 0, 3.55);
+  // Three-quarter watch: high enough to clear poles, close enough to read tongues
+  let watchR = Math.max(sit && sit.radius > 1.8 ? sit.radius : 0, 2.35);
   let to = {
-    target: new z(fp.x, cd + 0.2, fp.z),
+    target: new z(fp.x, cd + 0.38, fp.z),
     radius: watchR,
-    height: cd + 0.95,
+    height: cd + 1.15,
     azimuth: az,
-    pitchAngle: -0.1,
+    pitchAngle: -0.18,
   };
   // Snapshot from again next frame if orbit was mid-update
   CF_camFocus = {
@@ -8998,7 +8999,7 @@ function CF_enhanceBuiltFire(fire) {
       f.mesh.scale.y *= 1.15;
       f.baseSX = (f.baseSX || 1) * 0.72;
       f.baseSY = (f.baseSY || 1) * 1.15;
-      f.baseY = (f.baseY || f.mesh.position.y) + 0.08;
+      f.baseY = Math.max(f.baseY || f.mesh.position.y, foy + 0.05) + 0.04;
       f.mesh.position.y = f.baseY;
       f.flipSpeed = 9 + (i % 5) * 1.4 + (f.core ? 2 : 0);
       f.flipFrame = i * 2.1;
@@ -9205,6 +9206,7 @@ function wE() {
   oE.render();
 }
 wE();
+
 
 
 

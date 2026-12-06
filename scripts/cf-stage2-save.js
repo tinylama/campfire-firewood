@@ -729,7 +729,8 @@ function CF_layoutLogs(buildId, woodQty) {
     let len = 0.55 + (woodQty - 4) * 0.03;
     let ring = Math.max(0.2, 0.14 + n * 0.028 + logR);
     fireClearR = Math.max(0.08, ring - logR * 1.6);
-    fireOffset = { x: 0, y: 0.1, z: 0 };
+    // Tips meet ~y0.62 — keep the fire pocket high so flames clear the poles
+    fireOffset = { x: 0, y: 0.34, z: 0 };
     for (let i = 0; i < n; i++) {
       let a = (i / n) * Math.PI * 2 + 0.04;
       let foot = CF_placeFoot(
@@ -949,7 +950,7 @@ function CF_buildFire(buildId) {
     let rad = Math.random() * maxSpread;
     mesh.position.set(
       fox + Math.cos(ang) * rad,
-      fireOff.y + 0.04 + i * 0.032 * profile.flameH,
+      fireOff.y + 0.06 + i * 0.028 * profile.flameH,
       foz + Math.sin(ang) * rad
     );
     mesh.frustumCulled = !1;
