@@ -6574,8 +6574,8 @@ function CF_sitPose() {
   let foots = CF_logFoots();
   let fireAng = (255 * Math.PI) / 180;
   // Watch the pit from a clear seat — not jammed into the log tops
-  let preferClose = 2.6;
-  let maxFar = 3.4;
+  let preferClose = 3.2;
+  let maxFar = 4.2;
   let needClear = 0.06;
   let best = {
     az: fireAng + 0.95,
@@ -6620,11 +6620,11 @@ function CF_sitPose() {
   CF_rest.sitClear = best.rawClear != null ? best.rawClear : 1;
   CF_rest.approachAz = best.az;
   let pose = {
-    target: new z(fp.x, cd + 0.14, fp.z),
+    target: new z(fp.x, cd + 0.22, fp.z),
     radius: best.radius,
-    height: cd + 1.2 + Math.max(0, best.radius - preferClose) * 0.1,
+    height: cd + 0.9 + Math.max(0, best.radius - preferClose) * 0.08,
     azimuth: best.az,
-    pitchAngle: -0.26,
+    pitchAngle: -0.1,
   };
   CF_rest.cachedSitPose = {
     target: pose.target.clone(),
@@ -8888,29 +8888,26 @@ function CF_focusCamOnFire(opts) {
       target: eE.target.clone(),
     };
   }
-  // Orbit offset is (sin(az)*r, cos(az)*r). Place the camera on the FAR side
-  // of the fire from the stump/origin so the work stump leaves the frame.
+  // Prefer sit clearance azimuth (looks between logs); bias slightly outward from stump
   let outward = Math.atan2(fp.x, fp.z);
   let sit =
     typeof CF_sitPose === "function" ? CF_sitPose() : null;
-  // Blend sit clearance azimuth toward outward so logs stay clear AND stump is behind
-  let az = outward;
+  let az = sit ? sit.azimuth : outward;
   if (sit) {
     let d = sit.azimuth - outward;
     while (d > Math.PI) d -= Math.PI * 2;
     while (d < -Math.PI) d += Math.PI * 2;
-    // Keep at most ~35° off the outward radial so stump stays out
-    d = Math.max(-0.6, Math.min(0.6, d));
-    az = outward + d;
+    // Soft pull toward outward so stump is not in frame, without losing clearance
+    az = sit.azimuth - d * 0.25;
   }
-  // Watch framing: pull back + up so the pit reads clear of log tops
-  let watchR = Math.max(sit && sit.radius > 2 ? sit.radius : 0, 2.85);
+  // Side-on watch: far enough that billboards read as flames, not a top-down pillar
+  let watchR = Math.max(sit && sit.radius > 2.4 ? sit.radius : 0, 3.55);
   let to = {
-    target: new z(fp.x, cd + 0.12, fp.z),
+    target: new z(fp.x, cd + 0.2, fp.z),
     radius: watchR,
-    height: cd + 1.35,
+    height: cd + 0.95,
     azimuth: az,
-    pitchAngle: -0.28,
+    pitchAngle: -0.1,
   };
   // Snapshot from again next frame if orbit was mid-update
   CF_camFocus = {
@@ -9022,15 +9019,23 @@ function CF_enhanceBuiltFire(fire) {
     sm.needsUpdate = !0;
     fire.sparks.renderOrder = 3;
   }
-  // Soft-map haze or hide the solid rectangle
-  if (fire.haze) {
-    if (fire.haze.material) {
-      fire.haze.material.map = CF_softDiscTex("rgba(255,180,90,0.8)");
-      fire.haze.material.opacity = 0.07;
-      fire.haze.material.depthWrite = !1;
-      fire.haze.material.needsUpdate = !0;
-    }
-    fire.haze.scale.set(0.55, 0.7, 1);
+  // Hide solid haze rectangle — it reads as a blocky card
+  if (fire.haze) fire.haze.visible = !1;
+
+  // Soft-edge ash / bounce so square planes do not show as tiles
+  if (fire.ash && fire.ash.material) {
+    fire.ash.material.map = CF_softDiscTex("rgba(20,12,8,1)");
+    fire.ash.material.color.setHex(0xffffff);
+    fire.ash.material.opacity = 0.7;
+    fire.ash.material.needsUpdate = !0;
+  }
+  if (fire.bounce && fire.bounce.material) {
+    fire.bounce.material.map = CF_softDiscTex("rgba(255,100,30,1)");
+    fire.bounce.material.opacity = 0.07;
+    fire.bounce.material.needsUpdate = !0;
+  }
+  if (fire.emberBed && fire.emberBed.material) {
+    fire.emberBed.material.depthWrite = !1;
   }
 
   // Stone ring + richer scorch + kindling + air glow
@@ -9200,6 +9205,7 @@ function wE() {
   oE.render();
 }
 wE();
+
 
 
 
