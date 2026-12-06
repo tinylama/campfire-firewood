@@ -503,7 +503,7 @@ function CF_makeFlameMat(tint) {
     map: r,
     transparent: !0,
     depthWrite: !1,
-    depthTest: !1,
+    depthTest: !0,
     blending: 2,
     side: 2,
     opacity: 1,
@@ -987,7 +987,8 @@ function CF_buildFire(buildId) {
   }
 
   let sparkGeo = new Vr();
-  let sparkArr = new Float32Array(360);
+  // Fewer sparks — dense square Points looked blocky up close
+  let sparkArr = new Float32Array(120);
   sparkGeo.setAttribute("position", new Er(sparkArr, 3));
   // Soft disc map — bare Points render as blocky squares on WebGL
   let sparkDisc = document.createElement("canvas");
@@ -1009,12 +1010,12 @@ function CF_buildFire(buildId) {
     new ca({
       map: sparkTex,
       color: 0xffe090,
-      size: 0.028,
+      size: 0.016,
       transparent: !0,
       depthWrite: !1,
-      depthTest: !1,
+      depthTest: !0,
       blending: 2,
-      opacity: 0.85,
+      opacity: 0.7,
       sizeAttenuation: !0,
     })
   );
@@ -1184,6 +1185,13 @@ function CF_lightFire(buildId, opts) {
   CF_save();
   CF_closeFirePanel();
   CF_setFireCta(!1);
+  {
+    let hint = document.getElementById("hint-overlay");
+    if (hint) {
+      hint.classList.add("fade-out");
+      hint.style.display = "none";
+    }
+  }
   CF_initSfx(profile);
   try {
     CF_audio &&

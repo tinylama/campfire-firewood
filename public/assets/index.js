@@ -4881,7 +4881,7 @@ function CF_makeFlameMat(tint) {
     map: r,
     transparent: !0,
     depthWrite: !1,
-    depthTest: !1,
+    depthTest: !0,
     blending: 2,
     side: 2,
     opacity: 1,
@@ -5365,7 +5365,8 @@ function CF_buildFire(buildId) {
   }
 
   let sparkGeo = new Vr();
-  let sparkArr = new Float32Array(360);
+  // Fewer sparks — dense square Points looked blocky up close
+  let sparkArr = new Float32Array(120);
   sparkGeo.setAttribute("position", new Er(sparkArr, 3));
   // Soft disc map — bare Points render as blocky squares on WebGL
   let sparkDisc = document.createElement("canvas");
@@ -5387,12 +5388,12 @@ function CF_buildFire(buildId) {
     new ca({
       map: sparkTex,
       color: 0xffe090,
-      size: 0.028,
+      size: 0.016,
       transparent: !0,
       depthWrite: !1,
-      depthTest: !1,
+      depthTest: !0,
       blending: 2,
-      opacity: 0.85,
+      opacity: 0.7,
       sizeAttenuation: !0,
     })
   );
@@ -5562,6 +5563,13 @@ function CF_lightFire(buildId, opts) {
   CF_save();
   CF_closeFirePanel();
   CF_setFireCta(!1);
+  {
+    let hint = document.getElementById("hint-overlay");
+    if (hint) {
+      hint.classList.add("fade-out");
+      hint.style.display = "none";
+    }
+  }
   CF_initSfx(profile);
   try {
     CF_audio &&
@@ -6566,8 +6574,8 @@ function CF_sitPose() {
   let foots = CF_logFoots();
   let fireAng = (255 * Math.PI) / 180;
   // Watch the pit from a clear seat — not jammed into the log tops
-  let preferClose = 1.55;
-  let maxFar = 2.15;
+  let preferClose = 2.6;
+  let maxFar = 3.4;
   let needClear = 0.06;
   let best = {
     az: fireAng + 0.95,
@@ -6601,22 +6609,22 @@ function CF_sitPose() {
       }
     }
   }
-  // Torch / top-fire: vertical trunk — a touch closer but still above the pocket
+  // Torch / top-fire: vertical trunk — still elevated enough to see the pocket
   if (CF_fire && CF_fire.buildId === "torch") {
-    best.radius = Math.min(best.radius, 1.35);
+    best.radius = Math.min(best.radius, 2.2);
   }
   // If still blocked, force farther
   if (best.rawClear != null && best.rawClear < needClear) {
-    best.radius = Math.min(maxFar, best.radius + 0.35);
+    best.radius = Math.min(maxFar, best.radius + 0.4);
   }
   CF_rest.sitClear = best.rawClear != null ? best.rawClear : 1;
   CF_rest.approachAz = best.az;
   let pose = {
-    target: new z(fp.x, cd + 0.2, fp.z),
+    target: new z(fp.x, cd + 0.14, fp.z),
     radius: best.radius,
-    height: cd + 0.72 + Math.max(0, best.radius - preferClose) * 0.12,
+    height: cd + 1.2 + Math.max(0, best.radius - preferClose) * 0.1,
     azimuth: best.az,
-    pitchAngle: -0.14,
+    pitchAngle: -0.26,
   };
   CF_rest.cachedSitPose = {
     target: pose.target.clone(),
@@ -8636,7 +8644,7 @@ function CF_makeFlipFlameMat(seed) {
     map: tex,
     transparent: !0,
     depthWrite: !1,
-    depthTest: !1,
+    depthTest: !0,
     blending: 2,
     side: 2,
     opacity: 1,
@@ -8736,49 +8744,24 @@ function CF_addKindling(root, fox, foz, clearR) {
 }
 
 function CF_addAirGlow(root, fox, foy, foz, profile) {
-  // Soft radial discs only (no solid camera-facing rectangles / blocky sprites)
+  // Ground-plane glow only — camera-facing quads read as blocky cards up close
   let layers = [];
-  let soft = CF_softDiscTex("rgba(255,200,120,1)");
-  let sizes = [0.42, 0.7];
-  let opac = [0.16, 0.08];
-  for (let i = 0; i < sizes.length; i++) {
-    let mat = new ti({
-      map: soft,
-      color: i === 0 ? 0xffe0a0 : 0xff8a30,
-      transparent: !0,
-      opacity: opac[i],
-      depthWrite: !1,
-      depthTest: !1,
-      blending: 2,
-      side: 2,
-    });
-    let mesh = new pi(
-      new Ta(sizes[i] * profile.flameW, sizes[i] * profile.flameH * 0.7),
-      mat
-    );
-    mesh.position.set(fox, foy + 0.16 + i * 0.1, foz);
-    mesh.frustumCulled = !1;
-    mesh.renderOrder = 3;
-    root.add(mesh);
-    layers.push({ mesh, baseOp: opac[i], baseY: mesh.position.y });
-  }
-  // Ground bloom disc (wider than ash bounce)
   let ground = new pi(
-    new Ta(1.35, 1.35),
+    new Ta(1.2 * (profile.flameW || 1), 1.2 * (profile.flameW || 1)),
     new ti({
-      map: CF_softDiscTex("rgba(255,110,30,1)"),
+      map: CF_softDiscTex("rgba(255,120,40,1)"),
       color: 0xff6020,
       transparent: !0,
-      opacity: 0.09,
+      opacity: 0.12,
       depthWrite: !1,
       blending: 2,
     })
   );
   ground.rotation.x = -Math.PI / 2;
-  ground.position.set(fox, 0.006, foz);
+  ground.position.set(fox, 0.007, foz);
   ground.frustumCulled = !1;
   root.add(ground);
-  layers.push({ mesh: ground, baseOp: 0.09, ground: !0 });
+  layers.push({ mesh: ground, baseOp: 0.12, ground: !0 });
   return layers;
 }
 
@@ -8920,14 +8903,14 @@ function CF_focusCamOnFire(opts) {
     d = Math.max(-0.6, Math.min(0.6, d));
     az = outward + d;
   }
-  // Watch framing: far enough to clear log tops and see into the pocket
-  let watchR = Math.max(sit && sit.radius > 1.2 ? sit.radius : 0, 1.72);
+  // Watch framing: pull back + up so the pit reads clear of log tops
+  let watchR = Math.max(sit && sit.radius > 2 ? sit.radius : 0, 2.85);
   let to = {
-    target: new z(fp.x, cd + 0.18, fp.z),
+    target: new z(fp.x, cd + 0.12, fp.z),
     radius: watchR,
-    height: cd + 0.78,
+    height: cd + 1.35,
     azimuth: az,
-    pitchAngle: -0.16,
+    pitchAngle: -0.28,
   };
   // Snapshot from again next frame if orbit was mid-update
   CF_camFocus = {
@@ -9006,15 +8989,19 @@ function CF_enhanceBuiltFire(fire) {
   let clearR = fire.fireClearR || 0.12;
   let profile = fire.profile || CF_BUILDS.teepee;
 
-  // Replace flame materials with flipbook atlas; draw above logs
+  // Flipbook flames — sit in the pocket (depth-tested), lifted above ember bed
   if (fire.flames) {
     for (let i = 0; i < fire.flames.length; i++) {
       let f = fire.flames[i];
       let mat = CF_makeFlipFlameMat(i * 3 + (f.core ? 0 : 2));
       f.mesh.material = mat;
-      f.mesh.renderOrder = 5;
-      // Lift slightly so tongues clear ring logs
-      f.baseY = (f.baseY || f.mesh.position.y) + 0.05;
+      f.mesh.renderOrder = 2;
+      // Narrower + taller card so the tongue silhouette reads less like a quad
+      f.mesh.scale.x *= 0.72;
+      f.mesh.scale.y *= 1.15;
+      f.baseSX = (f.baseSX || 1) * 0.72;
+      f.baseSY = (f.baseSY || 1) * 1.15;
+      f.baseY = (f.baseY || f.mesh.position.y) + 0.08;
       f.mesh.position.y = f.baseY;
       f.flipSpeed = 9 + (i % 5) * 1.4 + (f.core ? 2 : 0);
       f.flipFrame = i * 2.1;
@@ -9027,17 +9014,23 @@ function CF_enhanceBuiltFire(fire) {
     sm.map = CF_softDiscTex("rgba(255,235,160,1)");
     sm.transparent = !0;
     sm.depthWrite = !1;
-    sm.depthTest = !1;
+    sm.depthTest = !0;
     sm.blending = 2;
-    sm.size = 0.028;
+    sm.size = 0.016;
     sm.sizeAttenuation = !0;
+    sm.opacity = 0.7;
     sm.needsUpdate = !0;
-    fire.sparks.renderOrder = 6;
+    fire.sparks.renderOrder = 3;
   }
-  if (fire.haze && fire.haze.material) {
-    fire.haze.material.depthTest = !1;
-    fire.haze.material.opacity = Math.min(fire.haze.material.opacity || 0.1, 0.1);
-    fire.haze.renderOrder = 4;
+  // Soft-map haze or hide the solid rectangle
+  if (fire.haze) {
+    if (fire.haze.material) {
+      fire.haze.material.map = CF_softDiscTex("rgba(255,180,90,0.8)");
+      fire.haze.material.opacity = 0.07;
+      fire.haze.material.depthWrite = !1;
+      fire.haze.material.needsUpdate = !0;
+    }
+    fire.haze.scale.set(0.55, 0.7, 1);
   }
 
   // Stone ring + richer scorch + kindling + air glow
@@ -9121,13 +9114,13 @@ function CF_updateFireVfx(dt) {
       0.85,
       (0.35 + fire.intensity * 0.4) * sparkBoost
     );
-    fire.sparks.material.size = 0.022 + fire.intensity * 0.014 * sparkBoost;
+    fire.sparks.material.size = 0.012 + fire.intensity * 0.01 * sparkBoost;
   }
   // Bloom strength tracks fire + night (kept modest so flames stay readable)
   if (CF_bloomStrength) {
     let want =
       fire.intensity *
-      (0.14 + (1 - day) * 0.18) *
+      (0.1 + (1 - day) * 0.12) *
       Math.min(1, fire.brightMul || 1);
     CF_bloomStrength.value += (want - CF_bloomStrength.value) * Math.min(1, dt * 2.5);
   }
@@ -9207,6 +9200,7 @@ function wE() {
   oE.render();
 }
 wE();
+
 
 
 
