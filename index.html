@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta
+      name="description"
+      content="Split firewood in 3D — an interactive Three.js experience"
+    />
+    <title>Firewood Splitting Simulator</title>
+    <link rel="icon" type="image/png" href="./assets/favico-gVEU8cwR.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Roboto:wght@700&display=swap"
+      rel="stylesheet"
+    />
+    <script type="module" crossorigin src="./assets/index.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index.css" />
+  </head>
+  <body>
+    <!-- Bottom overlays (App Store + credits) intentionally omitted for Campfire -->
+    <div id="loading">
+      <div class="loading-inner">
+        <div class="loading-text">Loading assets…</div>
+        <div class="loading-count" id="loading-count">0 / 0</div>
+        <div class="loading-bar-track">
+          <div class="loading-bar-fill" id="loading-bar"></div>
+        </div>
+      </div>
+    </div>
+    <div id="hint-overlay" class="hint-overlay" style="display: none">
+      <div class="hint-card">
+        <div class="hint-title">Firewood</div>
+        <div class="hint-action">Tap to split</div>
+      </div>
+    </div>
+
+    <div id="cf-ui" class="cf-ui">
+      <div id="cf-hud" class="cf-hud" aria-live="polite">
+        <div id="cf-menu" class="cf-menu">
+          <button
+            type="button"
+            id="cf-menu-toggle"
+            class="cf-menu-toggle"
+            aria-label="Menu"
+            aria-expanded="false"
+          >
+            <span class="cf-menu-glyph" aria-hidden="true"></span>
+          </button>
+          <div class="cf-menu-panel" role="group" aria-label="Scene controls">
+            <button type="button" class="cf-time-btn" data-time="auto" aria-pressed="true">Auto</button>
+            <button type="button" class="cf-time-btn" data-time="day" aria-pressed="false">Day</button>
+            <button type="button" class="cf-time-btn" data-time="dusk" aria-pressed="false">Dusk</button>
+            <button type="button" class="cf-time-btn" data-time="night" aria-pressed="false">Night</button>
+            <button type="button" id="cf-journal-open" class="cf-journal-open">Journal</button>
+            <button type="button" id="cf-moments-open" class="cf-journal-open">Moments</button>
+            <button type="button" id="cf-reset" class="cf-reset">Reset</button>
+          </div>
+        </div>
+        <div id="cf-sky-chip" class="cf-sky-chip" aria-live="polite"></div>
+        <div id="cf-wx-chip" class="cf-wx-chip" aria-live="polite"></div>
+        <div id="cf-offline-chip" class="cf-offline-chip" aria-live="polite"></div>
+        <div id="cf-light-chip" class="cf-light-chip" aria-live="polite"></div>
+        <div id="cf-moment-chip" class="cf-moment-chip" aria-live="polite"></div>
+      </div>
+
+      <button
+        type="button"
+        id="fire-action"
+        class="fire-action"
+        aria-hidden="true"
+        tabindex="-1"
+      >
+        <span class="fire-action-star" aria-hidden="true">&#10022;</span>
+        Light campfire
+      </button>
+
+      <div id="cf-rest-bar" class="cf-rest-bar" aria-hidden="true">
+        <button type="button" id="cf-sit" class="cf-rest-btn">Sit by the fire</button>
+        <button type="button" id="cf-sleep" class="cf-rest-btn is-hidden">Sleep</button>
+        <button type="button" id="cf-stargaze" class="cf-rest-btn is-hidden">Stargaze</button>
+        <button type="button" id="cf-stand" class="cf-rest-btn is-hidden">Stand up</button>
+      </div>
+
+      <button
+        type="button"
+        id="cf-wake-overlay"
+        class="cf-wake-overlay"
+        aria-hidden="true"
+      >
+        Tap to wake
+      </button>
+
+      <div
+        id="cf-moments"
+        class="cf-journal"
+        aria-hidden="true"
+        role="dialog"
+        aria-label="Quiet moments"
+      >
+        <div class="cf-journal-head">
+          <div class="cf-journal-title">Quiet moments</div>
+          <button type="button" id="cf-moments-close" class="cf-journal-close" aria-label="Close">
+            Close
+          </button>
+        </div>
+        <div id="cf-moments-list" class="cf-journal-list"></div>
+      </div>
+
+      <div
+        id="cf-journal"
+        class="cf-journal"
+        aria-hidden="true"
+        role="dialog"
+        aria-label="Fire journal"
+      >
+        <div class="cf-journal-head">
+          <div class="cf-journal-title">Fire journal</div>
+          <button type="button" id="cf-journal-close" class="cf-journal-close" aria-label="Close">
+            Close
+          </button>
+        </div>
+        <div id="cf-journal-list" class="cf-journal-list"></div>
+      </div>
+
+      <div
+        id="fire-panel"
+        class="fire-panel"
+        aria-hidden="true"
+        role="dialog"
+        aria-label="Choose fire build"
+      >
+        <div class="fire-panel-head">
+          <div class="fire-panel-title">Choose a fire build</div>
+          <button type="button" id="fire-panel-close" class="fire-panel-close" aria-label="Close">
+            Close
+          </button>
+        </div>
+        <div id="cf-light-diff" class="cf-light-diff">Conditions load with weather…</div>
+        <div class="fire-builds" role="list">
+          <button type="button" class="cf-build-btn" data-build="teepee" role="listitem">
+            <span class="cf-build-name">Teepee</span>
+            <span class="cf-build-blurb">Chimney draft · tall flare</span>
+          </button>
+          <button type="button" class="cf-build-btn" data-build="cabin" role="listitem">
+            <span class="cf-build-name">Log cabin</span>
+            <span class="cf-build-blurb">Steady bed · long burn</span>
+          </button>
+          <button type="button" class="cf-build-btn" data-build="star" role="listitem">
+            <span class="cf-build-name">Star</span>
+            <span class="cf-build-blurb">Open arms · wind-lean</span>
+          </button>
+          <button type="button" class="cf-build-btn" data-build="torch" role="listitem">
+            <span class="cf-build-name">Swedish torch</span>
+            <span class="cf-build-blurb">Core chimney · column</span>
+          </button>
+        </div>
+        <div class="fire-fuel-row">
+          <span class="fire-fuel-label">Wood</span>
+          <button type="button" id="cf-wood-sub" class="cf-wood-step" aria-label="Less wood">−</button>
+          <input id="cf-wood" class="cf-wood" type="range" min="1" max="8" step="1" value="4" aria-label="Wood quantity" />
+          <button type="button" id="cf-wood-add" class="cf-wood-step" aria-label="More wood">+</button>
+          <span id="cf-wood-label" class="cf-wood-value">4 logs</span>
+        </div>
+        <div class="fire-wind-row">
+          <button type="button" id="cf-blow" class="cf-blow" aria-pressed="false">Hold to blow</button>
+          <div class="cf-wind-track" aria-hidden="true"><div id="cf-wind-meter" class="cf-wind-meter"></div></div>
+        </div>
+        <div class="cf-fuel-track" aria-hidden="true"><div id="cf-fuel-bar" class="cf-fuel-bar"></div></div>
+      </div>
+    </div>
+  </body>
+</html>
